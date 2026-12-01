@@ -2719,7 +2719,7 @@
     great: ["play"], again: ["play"], skip: ["play"], listen: ["play"], "coach-say": ["play"],
     "warm-next": ["warm"], "block-skip": ["warm"], "brk-go": ["brk"], "brk-open": ["brk"],
     "b-give": ["build"], "b-say": ["build"], "b-gift": ["build"], open: ["reward"], "again-round": ["reward"],
-    "b-open": ["home", "reward"], start: ["home", "reward", "book"],
+    "b-open": ["home", "reward", "book", "stars"], start: ["home", "reward", "book", "stars"],
   };
   function onCallData(m) {
     if (!m || typeof m !== "object") return;
@@ -3096,6 +3096,8 @@
     try { localStorage.setItem(NAME_KEY, name.slice(0, 24)); } catch (e) {}
     remote.meta = { k: CALL_Q.get("k"), name: name.slice(0, 24) || "Grown-up" };
     remote.want = true;
+    remote.mode = null;
+    remote.picks = [];
     rn.cur = null;
     remote.status = "Connecting…";
     renderRemote();
@@ -3239,7 +3241,7 @@
           <button class="pill" data-r="cancel">✖ Cancel</button>
         </div>` : `<div class="r-join">
           <h1>📹 Super Sounds call</h1>
-          <p>A practice call with his iPad. You'll see and hear each other, and you'll have the ⭐ Great / 🔁 Again buttons.</p>
+          <p>A practice call with his iPad. You'll see and hear each other, and you'll get the ⭐ Great / 🔁 Again buttons.</p>
           <label class="field">Your name (he sees it)
             <input type="text" id="r-name" maxlength="24" value="${esc(name)}" placeholder="e.g. Grandma" autocomplete="off"></label>
           <button class="pill main call-big" data-r="join">📹 Join the call</button>
@@ -3346,10 +3348,8 @@
     const el = document.createElement("div");
     el.id = "r-tools";
     el.className = "r-tools hidden";
-    el.innerHTML = `<div class="r-tools-bar">
-        <button class="pill" id="r-mute" data-t="mute"></button>
-        <button class="pill" id="r-notes-btn" data-t="notes"></button>
-      </div>
+    el.innerHTML = `<div class="r-muted hidden" id="r-muted" data-t="mute" role="button">
+        🔇 You're muted. He can't hear you. <u>Tap to talk</u></div>
       <div class="r-notes hidden" id="r-notes">
         <p class="note" id="r-note-where"></p>
         <textarea id="r-note" rows="2" maxlength="2000" placeholder="Type a note. It's tagged with the time and the word he's on."></textarea>
@@ -3359,6 +3359,11 @@
         <ol class="r-list" id="r-list" reversed></ol>
         <details class="r-old"><summary id="r-old-sum"></summary><div id="r-old"></div></details>
         <p class="note">Notes stay on this device only. They're never sent to his iPad.</p>
+      </div>
+      <div class="r-tools-bar">
+        <button class="r-tb" id="r-mute" data-t="mute"></button>
+        <button class="r-tb" id="r-notes-btn" data-t="notes"></button>
+        <button class="r-tb leave" id="r-leave" data-t="leave">📞 Leave</button>
       </div>`;
     document.body.insertBefore(el, app);
     el.addEventListener("click", (e) => {
@@ -3373,7 +3378,8 @@
         rn.open = !rn.open;
         renderTools();
         if (rn.open) document.getElementById("r-note").focus();
-      } else if (t === "add") addNote();
+      } else if (t === "leave") { if (confirm("Leave the call?")) { rn.open = false; remoteLeave(); } }
+      else if (t === "add") addNote();
       else if (t === "share-cur") shareNotes(rn.cur);
       else if (t === "share") shareNotes(b.dataset.id);
       else if (t === "del" && confirm("Delete these notes from this device?")) {
@@ -3393,13 +3399,17 @@
     el.classList.toggle("hidden", !remote.inCall && !cur);
     const mute = document.getElementById("r-mute");
     mute.classList.toggle("hidden", !remote.inCall);
-    mute.classList.toggle("danger", !!remote.muted);
-    mute.textContent = remote.muted ? "🔇 You're muted · tap to talk" : "🎙️ Mute me";
+    mute.classList.toggle("muted", !!remote.muted);
+    mute.textContent = remote.muted ? "🔇 Unmute" : "🎙️ Mute";
     mute.setAttribute("aria-pressed", remote.muted ? "true" : "false");
+    document.getElementById("r-muted").classList.toggle("hidden", !(remote.inCall && remote.muted));
+    document.body.classList.toggle("r-muted-on", !!(remote.inCall && remote.muted));
+    document.getElementById("r-leave").classList.toggle("hidden", !remote.inCall);
+    document.body.classList.toggle("r-bar-on", !el.classList.contains("hidden"));
     const n = cur ? cur.notes.length : 0;
     const nb = document.getElementById("r-notes-btn");
-    nb.textContent = `📝 Notes${n ? ` (${n})` : ""}${rn.open ? " ▲" : " ▼"}`;
-    nb.classList.toggle("main", rn.open);
+    nb.textContent = rn.open ? "✖ Close notes" : `📝 Notes${n ? ` (${n})` : ""}`;
+    nb.classList.toggle("on", rn.open);
     document.getElementById("r-notes").classList.toggle("hidden", !rn.open);
     if (!rn.open) return;
     const where = nowWhere();
@@ -3423,11 +3433,13 @@
     const top = s.session ? `<div class="r-strip">${s.session.blocks.map((t, i) =>
         `<span class="sstep ${i < s.session.bi ? "done" : i === s.session.bi ? "now" : ""}">${BLOCK_ICON[t]}</span>`).join("")}
         <span class="sstep">🎁</span><small>${esc(s.session.left || "")} · ${s.session.tries} tries · ⭐ ${s.session.greats}</small></div>` : "";
-    const controls = `<div class="r-bar">
-        <button class="pill" data-r="pause">${s.paused ? "▶️ Keep going" : "⏸️ Pause"}</button>
-        <button class="pill" data-r="quiet">🤫 Quiet: ${s.quiet ? "on" : "off"}</button>
-        ${s.screen !== "home" ? `<button class="pill" data-r="home">🏠 ${s.session ? "Finish" : "Home"}</button>` : ""}
-        <button class="pill danger" data-r="leave">📞 Leave</button>
+    const idle = ["home", "book", "grown", "sounds", "stars"].includes(s.screen);
+    const controls = `<div class="r-ipad">
+        <span class="r-ipad-label">His iPad:</span>
+        ${s.paused || idle ? "" : `<button class="pill" data-r="pause">⏸️ Pause</button>`}
+        <button class="pill" data-r="quiet">🤫 Quiet ${s.quiet ? "on" : "off"}</button>
+        ${s.screen === "home" || s.screen === "grown" || s.screen === "sounds" ? ""
+          : `<button class="pill" data-r="home">🏠 ${s.session ? "Finish" : "Home"}</button>`}
       </div>`;
     let main = "";
     if (s.paused) {
@@ -3476,17 +3488,33 @@
           ${s.reward.build ? `<button class="judge great" data-r="b-open">🔧 Build again</button>` : ""}</div></div>`;
     }
     if (!main || s.screen === "home" || s.screen === "book" || (s.screen === "reward" && !s.reward)) {
-      const chips = s.sounds.map((k) => `<button class="r-chip ${remote.picks.includes(k) ? "on" : ""}" style="${soundVars(k)}" data-r="pick" data-k="${k}">
-          ${SOUNDS[k].cue} ${esc(SOUNDS[k].label)}</button>`).join("");
-      main = (main || "") + `<div class="r-card"><h2>What next?</h2>
-          <p class="note">Tap a sound to start a round on his iPad, or pick 1–2 sounds for Practice time.</p>
-          <div class="r-chips">${chips}</div>
-          <div class="r-btns">
-            <button class="judge great" data-r="round" ${remote.picks.length === 1 ? "" : "disabled"}>▶️ Round</button>
-            <button class="judge again" data-r="session" ${remote.picks.length ? "" : "disabled"}>⏱️ ${s.mins} min Practice time</button>
-            <button class="judge skip" data-r="b-open">🔧 Build-it</button>
-          </div>
-          ${s.screen !== "home" && s.screen !== "reward" ? `<p class="note">He's on another screen (${esc(s.screen)}).</p>` : ""}</div>`;
+      const sess = remote.mode === "session";
+      const chips = s.sounds.map((k) => `<button class="r-chip ${sess && remote.picks.includes(k) ? "on" : ""}" style="${soundVars(k)}"
+          data-r="${sess ? "pick" : "go"}" data-k="${k}">${SOUNDS[k].cue} ${esc(SOUNDS[k].label)}</button>`).join("");
+      const where = { book: "He's looking at his sticker book.", stars: "He's watching his star clips." }[s.screen] || "";
+      main = (main || "") + (s.screen === "grown" || s.screen === "sounds"
+        ? `<div class="r-card"><h2>⚙️ Grown-ups is open on his iPad</h2>
+            <p>Someone with him is changing settings. When they tap ✅ to close Grown-ups, you can start a game from here.</p></div>`
+        : !s.sounds.length
+        ? `<div class="r-card"><h2>What next?</h2>
+            <p>No sounds are switched on yet. Someone with him can turn them on in Grown-ups → 🔤 Sounds &amp; levels.</p></div>`
+        : sess
+        ? `<div class="r-card"><h2>⏱️ Practice time · ${s.mins} min</h2>
+            <p class="r-how">Tap 1 or 2 sounds, then Start.</p>
+            <div class="r-chips">${chips}</div>
+            <div class="r-btns">
+              <button class="judge great" data-r="session" ${remote.picks.length ? "" : "disabled"}>▶️ Start</button>
+              <button class="judge skip" data-r="mode-off">⬅️ Back</button>
+            </div></div>`
+        : `<div class="r-card"><h2>What next?</h2>
+            <p class="r-how">Tap a sound to start a round on his iPad:</p>
+            <div class="r-chips">${chips}</div>
+            <p class="r-how">Or:</p>
+            <div class="r-btns">
+              <button class="judge again" data-r="mode-session">⏱️ Practice time</button>
+              <button class="judge again" data-r="b-open">🔧 Build-it</button>
+            </div>
+            ${where ? `<p class="note">${where}</p>` : ""}</div>`);
     }
     return `${top}${main}${controls}`;
   }
@@ -3509,8 +3537,10 @@
         const k = b.dataset.k;
         remote.picks = remote.picks.includes(k) ? remote.picks.filter((x) => x !== k) : remote.picks.concat(k).slice(-2);
         renderRemote();
-      } else if (r === "round") { rAct("start", { sound: remote.picks[0] }); remote.picks = []; }
-      else if (r === "session") { rSend({ t: "session", sounds: remote.picks }); remote.picks = []; }
+      } else if (r === "go") { remote.mode = null; remote.picks = []; rAct("start", { sound: b.dataset.k }); }
+      else if (r === "mode-session") { remote.mode = "session"; remote.picks = []; renderRemote(); }
+      else if (r === "mode-off") { remote.mode = null; remote.picks = []; renderRemote(); }
+      else if (r === "session") { rSend({ t: "session", sounds: remote.picks }); remote.mode = null; remote.picks = []; renderRemote(); }
       else rAct(r);
     });
   }

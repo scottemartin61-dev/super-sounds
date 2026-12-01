@@ -97,7 +97,9 @@ On his iPad the grown-up appears in a small window in the corner; tap it to make
 The grown-up's screen shows him on video, the word he's on with the target sound highlighted and a coaching tip, and the
 ⭐ Great / 🔁 Again / Skip buttons. They can also start a round, Practice time or Build-it, pause, and turn on Quiet mode.
 They get an alert when he taps ✋ Break or 👋 All done.
-They also have **🎙️ Mute me**, and **📝 Notes**: notes typed during the call are tagged with the time and the word he's on,
+Tapping a sound starts a round straight away; ⏱️ Practice time asks for 1 or 2 sounds first.
+**📞 Leave**, **🎙️ Mute** and **📝 Notes** are three big buttons always at the bottom of their screen, and a red bar shows
+while they're muted. Notes typed during the call are tagged with the time and the word he's on,
 with a count of ⭐ / 🔁 per word, and **📤 Share notes** sends them as text. Notes stay on the grown-up's device. Live only, never recorded. Both devices need the internet; some networks
 (school or office Wi-Fi, some mobile data) can block calls. Speech therapists usually have to use an approved telehealth service,
 so check with his before using it for sessions.

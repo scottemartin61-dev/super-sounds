@@ -3,6 +3,17 @@
 Every change to Super Sounds, newest first. The version number matches `VERSION` in [sw.js](sw.js),
 so you can tell which version an iPad is running.
 
+## v24 · 2026-12-01 · A simpler screen for the grown-up on the call
+- **📞 Leave, 🎙️ Mute and 📝 Notes are always at the bottom of the screen**, as three big buttons. Before, Leave could be
+  off the bottom of a phone screen.
+- **Muted?** A red bar across the top says "You're muted. He can't hear you. Tap to talk", and the button says 🔇 Unmute.
+- **One tap starts a round:** tap a sound and the round starts on his iPad. No more picking a sound and then pressing a
+  Round button that looked switched off.
+- **⏱️ Practice time** is its own short step: tap it, tap 1 or 2 sounds, then ▶️ Start (or ⬅️ Back).
+- Pause, Quiet and Home are in one row labelled "His iPad:", and Pause only shows when there's something to pause.
+- When someone has Grown-ups open on his iPad, the caller's screen says so and waits, instead of showing game buttons that
+  can't work yet. A round or Build-it can now also be started while he's watching his star clips.
+
 ## v23 · 2026-12-01 · A tidier Grown-ups page
 - **Grown-ups now fits on one screen:** 📹 Video call at the top, then four big buttons: ⭐ **My words**,
   🎙️ **Record my voice**, 🔤 **Sounds & levels** and 📊 **Progress**. Each opens its own page with a ⬅️ back button.

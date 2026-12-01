@@ -1207,3 +1207,30 @@ details.fold[open] > summary::after { transform: rotate(90deg); }
 body.quiet details.fold > summary::after { transition: none; }
 details.fold > summary h2 { margin: 0; }
 .fold-body { display: flex; flex-direction: column; gap: 14px; padding: 0 20px 18px; }
+
+/* ---------------- v24: the caller's screen ---------------- */
+/* Mute · Notes · Leave always sit at the bottom, big enough for anyone. */
+.remote .r-tools {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; width: auto; margin: 0; gap: 8px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  background: rgba(253, 246, 236, 0.97); box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.1);
+}
+body.r-bar-on { padding-bottom: 100px; }
+.r-tools-bar { display: flex; gap: 8px; max-width: 760px; width: 100%; margin: 0 auto; }
+.r-tb { flex: 1; min-height: 60px; padding: 6px 8px; font-size: 19px; font-weight: 800; border-radius: 18px; box-shadow: var(--shadow); }
+.r-tb.muted { background: #d93b2b; color: #fff; }
+.r-tb.on { background: var(--ink); color: #fff; }
+.r-tb.leave { background: #fbe3e1; color: #9b2c20; }
+.remote .r-tools .r-notes { max-width: 760px; width: 100%; margin: 0 auto; max-height: 55vh; overflow-y: auto; }
+.r-muted {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 45; cursor: pointer; text-align: center;
+  background: #d93b2b; color: #fff; font-weight: 800; font-size: 19px;
+  padding: calc(12px + env(safe-area-inset-top)) 14px 12px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+.r-ipad { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: center; }
+.r-ipad .pill { font-size: 15px; }
+.r-ipad-label { font-size: 15px; font-weight: 800; color: var(--muted); }
+.r-how { font-weight: 700; }
+.r-chip { min-height: 54px; font-size: 20px; padding: 8px 16px; }
+.r-join .call-big { align-self: stretch; }
+body.r-muted-on { padding-top: 64px; }
