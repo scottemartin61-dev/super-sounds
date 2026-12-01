@@ -3,6 +3,19 @@
 Every change to Super Sounds, newest first. The version number matches `VERSION` in [sw.js](sw.js),
 so you can tell which version an iPad is running.
 
+## v22 · 2026-11-30 · Simpler video calls
+- **📹 Video call is now the first thing in Grown-ups**, with one big **📹 Start a call** button. The QR code and
+  **Send the link** appear straight after. The long explanation is folded under "About video calls".
+- **The link never "fails":** if the other grown-up opens it before his iPad is ready, their screen just says
+  "Waiting for his iPad…" and connects by itself as soon as someone taps Start a call. No more error and trying again.
+- **Reconnects by itself:** if the line drops during a call, both sides reconnect automatically.
+- **📞 Let them ring this iPad (optional, off unless a grown-up turns it on):** while the app is open, the call link
+  makes his iPad ring with a big "Grandma is calling · ✅ Answer / Not now". The camera stays off until someone taps
+  Answer, and a game in progress pauses. If nobody answers in 45 seconds, the caller is told to try again later.
+- The call link is the same every time, and the grown-up's screen says so (keep it, bookmark it).
+- If a camera or microphone is blocked, the message now gives the exact steps for that device (iPhone/iPad, Android
+  or computer).
+
 ## v21 · 2026-11-24 · 🤖 Robot buddy
 - A friendly robot sits in the corner of the word card (on by default; Grown-ups → 🤖 Robot buddy).
 - **Every word charges its core**, whether he got ⭐ Great, used up his tries, or the word was skipped, so trying is

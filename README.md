@@ -86,8 +86,11 @@ The sounds are free public-domain recordings from BigSoundBank.com ([CREDITS.md]
 
 ### 📹 Video call
 His iPad and a grown-up somewhere else (a parent, grandparent or his therapist) can see and hear each other. On his iPad, Grown-ups →
-📹 Video call → **Start video call**, then **Send the link** (or let them scan the QR code with their phone's camera).
-The grown-up opens the link on their phone, tablet or computer and taps Join.
+📹 Video call (at the top) → **📹 Start a call**, then **Send the link** (or let them scan the QR code with their phone's camera).
+The grown-up opens the link on their phone, tablet or computer and taps Join. The link is the same every time, and it can be
+opened first: it waits for his iPad and connects by itself, and reconnects by itself if the line drops.
+Optionally, **📞 Let them ring this iPad** (off unless you turn it on): while the app is open, the link makes his iPad ring
+with a big ✅ Answer button, and the camera stays off until someone answers.
 On his iPad the grown-up appears in a small window in the corner; tap it to make it bigger (with his own picture, and an End button).
 The grown-up's screen shows him on video, the word he's on with the target sound highlighted and a coaching tip, and the
 ⭐ Great / 🔁 Again / Skip buttons. They can also start a round, Practice time or Build-it, pause, and turn on Quiet mode.

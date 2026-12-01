@@ -62,6 +62,7 @@
     saveTries: false,   // Voice report: keep his tries (anonymous) on this device until a grown-up exports them
     starClips: false,   // Star clips: video of his tries; the ⭐ Great ones are kept on this device
     starPrompt: "button", // how a star clip is used as the example: "button" (🎬 Watch me), "auto" (instead of the iPad voice), "off"
+    callRing: false,    // 📹 let a grown-up with the call link ring this iPad while the app is open (off until a grown-up turns it on)
   };
   // How loud (RMS) counts as a "big voice" for each meter setting.
   const VOICE_THRESHOLDS = { easy: 0.035, medium: 0.065, hard: 0.11 };
@@ -2739,50 +2740,193 @@
     }
   }
 
-  async function startWaiting() {
-    if (call.state !== "off") return;
+  // How his iPad takes calls:
+  //  • "📹 Start a call" (Grown-ups): the camera turns on and the iPad waits; whoever joins with the link is let straight in.
+  //  • "Let grown-ups ring this iPad" (off until a grown-up turns it on): while the app is open the iPad listens for the
+  //    call link without using the camera, and shows a big "Grandma is calling · Answer / Not now". The camera only turns
+  //    on when someone taps Answer.
+  // call.state: off | ready (listening for a ring, no camera) | ringing | waiting (camera on) | live
+  const fatalPeer = (e) => e && ["network", "server-error", "socket-error", "socket-closed", "browser-incompatible", "ssl-unavailable"].includes(e.type);
+
+  async function ensurePeer(quietly) {
+    if (call.peer && !call.peer.destroyed) return call.peer;
     let Peer;
-    try { Peer = await loadPeer(); } catch (e) { toast("Couldn't reach the call service. Check the internet connection."); return; }
-    try { call.local = await navigator.mediaDevices.getUserMedia(VIDEO); }
-    catch (e) { toast("The camera or microphone is blocked. Allow them in the iPad's Settings → Safari.", 5000); return; }
+    try { Peer = await loadPeer(); } catch (e) { if (!quietly) toast("Couldn't reach the call service. Check the internet connection."); return null; }
+    if (call.peer && !call.peer.destroyed) return call.peer;
     const { id, key } = callIds();
     const peer = new Peer(id);
     call.peer = peer;
-    call.state = "waiting";
-    updateCallInset();
-    rerenderGrown();
     peer.on("error", (e) => {
-      if (e && e.type === "unavailable-id") { toast("This iPad's call is already open somewhere else (another tab?)."); endCall(); }
-      else if (e && (e.type === "network" || e.type === "server-error" || e.type === "socket-error")) toast("Call connection problem. Check the internet.");
+      if (call.peer !== peer) return;
+      const listening = call.state === "ready";
+      if (e && e.type === "unavailable-id") {
+        if (!listening) toast("This iPad's call is already open somewhere else (another tab?).");
+        endCall(true);
+      } else if (fatalPeer(e)) {
+        if (!listening) toast("Call connection problem. Check the internet.");
+        if (peer.destroyed && (listening || call.state === "off")) { call.peer = null; call.state = "off"; }
+      }
     });
     peer.on("disconnected", () => { if (call.peer === peer && !peer.destroyed) setTimeout(() => { try { peer.reconnect(); } catch (err) {} }, 1500); });
     peer.on("connection", (conn) => {
       const ok = conn.metadata && conn.metadata.k === key;
       conn.on("open", () => {
         if (!ok) { conn.close(); return; }
-        if (call.conn && call.conn !== conn) { try { call.conn.close(); } catch (err) {} }
-        call.conn = conn;
-        call.name = String(conn.metadata.name || "Grown-up").slice(0, 24);
-        call.state = "live";
-        updateCallInset();
-        rerenderGrown();
-        sendState();
-        toast(`📹 ${call.name} joined the call`);
+        if (call.state === "waiting" || call.state === "live") goLive(conn);
+        else if (call.state === "ready") ringIn(conn);
+        else if (call.state === "ringing") { try { conn.send({ t: "declined", why: "busy" }); } catch (e) {} setTimeout(() => conn.close(), 200); }
+        else conn.close();
       });
       conn.on("data", (m) => { if (ok && call.conn === conn) onCallData(m); });
-      conn.on("close", () => { if (call.conn === conn) callDropped(false); });
+      conn.on("close", () => {
+        if (call.conn === conn) callDropped(false);
+        else if (call.ringConn === conn) ringStop("They hung up.");
+      });
     });
     peer.on("call", (media) => {
       if (!media.metadata || media.metadata.k !== key) { media.close(); return; }
       if (call.media) { try { call.media.close(); } catch (err) {} }
       call.media = media;
-      media.answer(call.local);
       media.on("stream", (s) => { if (call.media === media) { call.remote = s; updateCallInset(); } });
       media.on("close", () => { if (call.media === media) { call.media = null; call.remote = null; updateCallInset(); } });
+      if (call.local && call.state === "live") media.answer(call.local);
+      else call.pendingMedia = media;   // answered when the call goes live
+    });
+    return peer;
+  }
+
+  async function getCallCamera() {
+    if (call.local && call.local.getTracks().some((t) => t.readyState === "live")) return true;
+    try { call.local = await navigator.mediaDevices.getUserMedia(VIDEO); return true; }
+    catch (e) { toast("The camera or microphone is blocked. " + camHelp(), 9000); return false; }
+  }
+
+  // 📹 Start a call: camera on, and whoever joins with the link is let straight in.
+  async function startWaiting() {
+    if (call.state === "waiting" || call.state === "live" || call.state === "ringing") return;
+    if (!(await getCallCamera())) return;
+    if (!(await ensurePeer(false))) { stopCallCamera(); return; }
+    call.state = "waiting";
+    call.viaRing = false;
+    updateCallInset();
+    rerenderGrown();
+  }
+
+  function goLive(conn) {
+    if (call.conn && call.conn !== conn) { try { call.conn.close(); } catch (err) {} }
+    call.conn = conn;
+    call.name = String((conn.metadata && conn.metadata.name) || "Grown-up").slice(0, 24);
+    call.state = "live";
+    callSend({ t: "answered" });
+    if (call.pendingMedia) { const m = call.pendingMedia; call.pendingMedia = null; if (call.media === m) m.answer(call.local); }
+    updateCallInset();
+    rerenderGrown();
+    sendState();
+    toast(`📹 ${call.name} joined the call`);
+  }
+
+  // ---------- 📞 Ringing (only when "Let grown-ups ring this iPad" is on) ----------
+  async function ringSync() {
+    if (REMOTE_MODE) return;
+    if (S().callRing) {
+      if (call.state === "off") {
+        call.state = "ready";
+        if (!(await ensurePeer(true)) && call.state === "ready") call.state = "off";
+        refreshCallPanel();
+      }
+    } else if (call.state === "ready" || call.state === "ringing") {
+      if (call.state === "ringing") ringStop(null, "off");
+      endCall(true);
+    }
+  }
+
+  function ringIn(conn) {
+    call.ringConn = conn;
+    call.name = String((conn.metadata && conn.metadata.name) || "A grown-up").slice(0, 24);
+    call.state = "ringing";
+    try { conn.send({ t: "ringing" }); } catch (e) {}
+    stopSpeaking();
+    if ((screen === "play" || inSession() || screen === "build") && !anyPaused()) pauseAny("pause");
+    const el = document.getElementById("call-ring");
+    document.getElementById("ring-name").textContent = call.name;
+    el.classList.remove("hidden");
+    ringTone();
+    clearInterval(call.ringT);
+    call.ringT = setInterval(ringTone, 3000);
+    clearTimeout(call.ringEnd);
+    call.ringEnd = setTimeout(() => ringStop(null, "noanswer"), 45000);
+    refreshCallPanel();
+  }
+
+  // Stop ringing. `why` is sent to the caller when we're the ones saying no.
+  function ringStop(msg, why) {
+    clearInterval(call.ringT);
+    clearTimeout(call.ringEnd);
+    document.getElementById("call-ring").classList.add("hidden");
+    const conn = call.ringConn;
+    call.ringConn = null;
+    if (conn && why) { try { conn.send({ t: "declined", why }); } catch (e) {} setTimeout(() => { try { conn.close(); } catch (e) {} }, 300); }
+    if (call.pendingMedia) { try { call.pendingMedia.close(); } catch (e) {} if (call.media === call.pendingMedia) call.media = null; call.pendingMedia = null; }
+    if (call.state === "ringing") call.state = call.peer && !call.peer.destroyed ? "ready" : "off";
+    if (msg) toast(msg);
+    refreshCallPanel();
+  }
+
+  async function ringAnswer() {
+    const conn = call.ringConn;
+    if (!conn) return;
+    clearInterval(call.ringT);
+    clearTimeout(call.ringEnd);
+    document.getElementById("call-ring").classList.add("hidden");
+    if (!(await getCallCamera())) { ringStop(null, "camera"); return; }
+    if (call.ringConn !== conn || !conn.open) { ringStop("They hung up."); stopCallCamera(); return; }
+    call.ringConn = null;
+    call.viaRing = true;
+    goLive(conn);
+  }
+
+  function ringTone() {
+    if (S().quiet) return;
+    const ctx = audioCtx();
+    if (!ctx) return;
+    [[0, 660], [0.22, 880], [0.9, 660], [1.12, 880]].forEach(([t0, f]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + t0;
+      o.type = "sine";
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.18 * (S().fxVol || 1), t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+      o.connect(g).connect(ctx.destination);
+      o.start(t);
+      o.stop(t + 0.22);
     });
   }
 
-  // The other device left: keep waiting so they can come back in.
+  function makeRingBox() {
+    const el = document.createElement("div");
+    el.id = "call-ring";
+    el.className = "call-ring hidden";
+    el.setAttribute("role", "alertdialog");
+    el.setAttribute("aria-label", "Video call");
+    el.innerHTML = `<div class="ring-card">
+        <div class="ring-icon" aria-hidden="true">📹</div>
+        <h2><span id="ring-name"></span> is calling</h2>
+        <div class="ring-btns">
+          <button class="ring-yes" id="ring-yes">✅ Answer</button>
+          <button class="ring-no" id="ring-no">Not now</button>
+        </div>
+      </div>`;
+    document.body.appendChild(el);
+    document.getElementById("ring-yes").addEventListener("click", ringAnswer);
+    document.getElementById("ring-no").addEventListener("click", () => ringStop(null, "declined"));
+  }
+
+  function stopCallCamera() {
+    if (call.local) call.local.getTracks().forEach((t) => t.stop());
+    call.local = null;
+  }
+
+  // The other device left: keep the line open so they can come back in.
   function callDropped(byThem) {
     const name = call.name;
     call.conn = null;
@@ -2790,21 +2934,38 @@
     call.media = null;
     call.remote = null;
     call.big = false;
-    call.state = call.peer && !call.peer.destroyed ? "waiting" : "off";
+    const alive = call.peer && !call.peer.destroyed;
+    if (byThem && call.viaRing && S().callRing && alive) { stopCallCamera(); call.state = "ready"; }   // back to listening for a ring
+    else call.state = alive ? "waiting" : "off";
+    if (call.state === "off") stopCallCamera();
     updateCallInset();
     rerenderGrown();
-    toast(byThem ? `📹 ${name || "The grown-up"} left the call.` : "📹 The call dropped. They can rejoin with the same link.");
+    toast(byThem ? `📹 ${name || "The grown-up"} left the call.` : "📹 The call dropped. It reconnects by itself if they're still there.");
   }
 
-  function endCall() {
+  // End the call here. With ringing on, the iPad goes back to listening for a ring.
+  function endCall(noRelisten) {
     callSend({ t: "end" });
+    if (call.ringConn) ringStop(null, "declined");
     try { if (call.conn) call.conn.close(); } catch (e) {}
     try { if (call.media) call.media.close(); } catch (e) {}
     try { if (call.peer) call.peer.destroy(); } catch (e) {}
-    if (call.local) call.local.getTracks().forEach((t) => t.stop());
-    Object.assign(call, { peer: null, conn: null, media: null, local: null, remote: null, name: "", state: "off", big: false });
+    stopCallCamera();
+    Object.assign(call, { peer: null, conn: null, media: null, pendingMedia: null, remote: null, name: "", state: "off", big: false, viaRing: false });
     updateCallInset();
     rerenderGrown();
+    refreshCallPanel();
+    if (!noRelisten && S().callRing) setTimeout(ringSync, 1200);
+  }
+
+  // Plain steps for unblocking the camera on the device in hand.
+  function camHelp() {
+    const ua = navigator.userAgent || "";
+    const ios = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    if (ios) return "To allow them: tap ᴀA (left of the web address) → Website Settings → Camera: Allow, Microphone: Allow. " +
+      "If it's an app on the Home Screen: Settings → Safari → Camera and Microphone → Allow. Then try again.";
+    if (/Android/.test(ua)) return "To allow them: tap the icon left of the web address → Permissions → turn on Camera and Microphone. Then try again.";
+    return "To allow them: click the camera or 🔒 icon in the address bar, choose Allow for Camera and Microphone, then try again.";
   }
 
   async function shareCallLink() {
@@ -2821,31 +2982,49 @@
   }
 
   function callPanelHTML() {
-    const st = call.state;
-    return `<h2>📹 Video call</h2>
-      <p class="note">A live video call with a grown-up somewhere else (a parent, grandparent or his therapist).
-        You see each other in a small window in the corner (tap it to make it bigger), and their screen gets the
-        ⭐ Great / 🔁 Again buttons and game controls, so he can play with nobody beside him.</p>
-      ${st === "off" ? `<button class="pill main" data-act="call-start" style="align-self:flex-start">📹 Start video call</button>
-        <p class="note">This turns on the camera and waits for them to join with this iPad's call link.</p>`
-      : st === "waiting" ? `<p><b>Waiting for someone to join…</b> If they're with you, they can scan this with their phone's camera:</p>
+    const st = call.state, ring = !!S().callRing;
+    const linkBox = (lead) => `<p>${lead}</p>
         ${callQRHTML()}
-        <p>Or send them this link:</p>
+        <p>Or send them the link. <b>It stays the same every time</b>, so they can keep it.</p>
         <input type="text" id="call-link" class="call-link" readonly value="${esc(callLink())}">
         <div class="actions" style="justify-content:flex-start">
           <button class="pill main" data-act="call-share">📤 Send the link</button>
           <button class="pill" data-act="call-copy">📋 Copy</button>
-          <button class="pill" data-act="call-stop">⏹ Stop waiting</button>
-        </div>
-        <p class="note">Keep the app open on this iPad. Tap ✅ at the top to go back to his games while you wait.</p>`
-      : `<p><b>📹 On a call with ${esc(call.name || "a grown-up")}.</b></p>
-        <button class="pill danger" data-act="call-stop" style="align-self:flex-start">📞 End call</button>`}
-      ${st === "off" ? `<button class="pill" data-act="call-new" style="align-self:flex-start">🔄 Make a new link</button>
-        <p class="note">Anyone with the link can join while this iPad is waiting. Making a new link stops the old one working.</p>` : ""}
-      <p class="note">Live only: nothing is recorded or saved. Video and sound go directly between the two devices, encrypted.
-        A free public service (PeerJS) only introduces them, and both need the internet. Some networks (school or office Wi-Fi,
-        some mobile data) can block calls. Speech therapists usually have to use an approved telehealth service for sessions,
-        so check with his before using this with them.</p>`;
+        </div>`;
+    let body;
+    if (st === "live") {
+      body = `<p class="call-now"><b>📹 On a call with ${esc(call.name || "a grown-up")}.</b></p>
+        <button class="pill danger big-btn" data-act="call-stop">📞 End call</button>`;
+    } else if (st === "ringing") {
+      body = `<p class="call-now"><b>📞 ${esc(call.name || "A grown-up")} is calling…</b></p>`;
+    } else if (st === "waiting") {
+      body = `<p class="call-now"><b>⏳ Waiting for them to join…</b></p>
+        ${linkBox("If they're with you, they can point their phone's camera at this:")}
+        <button class="pill" data-act="call-stop" style="align-self:flex-start">⏹ Stop waiting</button>
+        <p class="note">Keep the app open. Tap ✅ at the top to go back to his games while you wait.</p>`;
+    } else {
+      body = `<button class="pill main big-btn" data-act="call-start">📹 Start a call</button>
+        <p class="note">The camera turns on, and the other grown-up joins with this iPad's link (you'll see it next).</p>`;
+    }
+    const ringRow = st === "live" || st === "waiting" ? "" : `
+        <label class="toggle"><input type="checkbox" data-set="callRing" ${ring ? "checked" : ""}>
+          <span>📞 <b>Let them ring this iPad</b>: when the app is open, the iPad rings and shows a big
+          ✅ Answer button. The camera stays off until someone answers.</span></label>
+        ${ring && st !== "ringing" ? `<p class="call-now ok">${st === "ready" ? "✅ Ready for calls while the app is open." : "Connecting to the call service…"}</p>
+          ${linkBox("Give the other grown-up this iPad's call link once:")}` : ""}`;
+    return `<h2>📹 Video call</h2>
+      ${body}
+      ${ringRow}
+      <details class="call-about"><summary>About video calls</summary>
+        <p class="note">They see and hear each other, and the other grown-up gets the ⭐ Great / 🔁 Again buttons and game
+          controls, so he can play with nobody beside him. Tap the small video window to make it bigger.</p>
+        <p class="note">Live only: nothing is recorded or saved. Video and sound go directly between the two devices, encrypted.
+          A free public service (PeerJS) only introduces them, and both need the internet. Some networks (school or office Wi-Fi,
+          some mobile data) can block calls. Speech therapists usually have to use an approved telehealth service for sessions,
+          so check with his before using this with them.</p>
+        <p class="note">Anyone with the link can join while this iPad is waiting or ringing.</p>
+        ${st === "off" || st === "ready" ? `<button class="pill" data-act="call-new" style="align-self:flex-start">🔄 Make a new link (the old one stops working)</button>` : ""}
+      </details>`;
   }
   function refreshCallPanel() { const el = document.getElementById("call-panel"); if (el) el.innerHTML = callPanelHTML(); }
 
@@ -2909,48 +3088,104 @@
     renderRemote();
   }
 
+  // Joining never fails just because his iPad isn't ready yet: it keeps calling until the iPad answers,
+  // and if the line drops mid-call it reconnects by itself.
   async function remoteJoin() {
     const name = (document.getElementById("r-name") || {}).value || localStorage.getItem(NAME_KEY) || "";
     try { localStorage.setItem(NAME_KEY, name.slice(0, 24)); } catch (e) {}
+    remote.meta = { k: CALL_Q.get("k"), name: name.slice(0, 24) || "Grown-up" };
+    remote.want = true;
+    rn.cur = null;
     remote.status = "Connecting…";
     renderRemote();
-    let Peer;
-    try { Peer = await loadPeer(); } catch (e) { remote.status = "Couldn't reach the call service. Check the internet."; renderRemote(); return; }
+    try { await loadPeer(); } catch (e) { remoteRetry("net"); return; }
     try { remote.local = remote.local || await navigator.mediaDevices.getUserMedia(VIDEO); }
-    catch (e) { remote.status = "Your camera or microphone is blocked. Allow them in the browser and try again."; renderRemote(); return; }
-    const childId = CALL_Q.get("call"), k = CALL_Q.get("k");
+    catch (e) { remote.want = false; remote.status = "Your camera or microphone is blocked. " + camHelp(); renderRemote(); return; }
+    remotePeer();
+  }
+
+  function remotePeer() {
+    if (!remote.want) return;
+    if (remote.peer && !remote.peer.destroyed) { if (remote.peer.open) remoteDial(); return; }
+    const Peer = window.Peer || (window.peerjs && window.peerjs.Peer);
+    if (!Peer) { loadPeer().then(remotePeer, () => remoteRetry("net")); return; }
     const peer = new Peer();
     remote.peer = peer;
+    peer.on("open", () => { if (remote.peer === peer) remoteDial(); });
+    peer.on("disconnected", () => { if (remote.peer === peer && !peer.destroyed) setTimeout(() => { try { peer.reconnect(); } catch (err) {} }, 1500); });
     peer.on("error", (e) => {
-      remote.status = e && e.type === "peer-unavailable"
-        ? "His iPad isn't waiting for a call. Ask someone there to open Grown-ups → 📹 Video call → Start video call, then tap Join again."
-        : "Call connection problem. Check the internet and try again.";
-      remoteCleanup(false);
-    });
-    peer.on("open", () => {
-      const meta = { k, name: name.slice(0, 24) || "Grown-up" };
-      const conn = peer.connect(childId, { metadata: meta, reliable: true });
-      remote.conn = conn;
-      conn.on("open", () => {
-        remote.inCall = true; remote.status = ""; remote.muted = false;
-        conn.send({ t: "hello", name: meta.name });
-        notesStart();
-        updateCallInset(); renderRemote();
-      });
-      conn.on("data", (m) => {
-        if (!m || typeof m !== "object") return;
-        if (m.t === "state") { remote.s = m; renderRemote(); }
-        else if (m.t === "alert") remoteAlert(m.kind);
-        else if (m.t === "end") { remote.status = "The call was ended on his iPad."; remoteCleanup(false); }
-      });
-      conn.on("close", () => { if (remote.conn === conn) { remote.status = "The call ended."; remoteCleanup(false); } });
-      const media = peer.call(childId, remote.local, { metadata: meta });
-      remote.media = media;
-      media.on("stream", (s) => { remote.remote = s; updateCallInset(); });
+      if (remote.peer !== peer) return;
+      if (e && e.type === "peer-unavailable") { remoteRetry("wait"); return; }
+      if (peer.destroyed || fatalPeer(e)) { try { peer.destroy(); } catch (x) {} remote.peer = null; }
+      remoteRetry("net");
     });
   }
 
+  function remoteDial() {
+    if (!remote.want || !remote.peer || !remote.peer.open) return;
+    if (remote.conn) { const old = remote.conn; remote.conn = null; try { old.close(); } catch (e) {} }
+    const conn = remote.peer.connect(CALL_Q.get("call"), { metadata: remote.meta, reliable: true });
+    remote.conn = conn;
+    // The call service doesn't always say when his iPad isn't there, so try again if nothing happens.
+    clearTimeout(remote.dialT);
+    remote.dialT = setTimeout(() => { if (remote.conn === conn && !conn.open && remote.want) remoteRetry("wait"); }, 8000);
+    conn.on("open", () => { clearTimeout(remote.dialT); if (remote.conn === conn && !remote.inCall) { remote.status = "📞 Calling his iPad…"; renderRemote(); } });
+    conn.on("data", (m) => {
+      if (remote.conn !== conn || !m || typeof m !== "object") return;
+      if (m.t === "ringing") { remote.status = "📞 Ringing his iPad…"; renderRemote(); }
+      else if (m.t === "answered") remoteAnswered(conn);
+      else if (m.t === "declined") {
+        remote.want = false;
+        remote.status = { noanswer: "Nobody answered. Try again in a little while.", busy: "His iPad is already ringing for someone else. Try again in a minute.",
+          camera: "They couldn't turn their camera on. Try again in a minute." }[m.why] || "They can't take a call right now. Try again later.";
+        remoteCleanup(true);
+      }
+      else if (m.t === "state") { if (!remote.inCall) remoteAnswered(conn); remote.s = m; renderRemote(); }
+      else if (m.t === "alert") remoteAlert(m.kind);
+      else if (m.t === "end") { remote.want = false; remote.status = "The call was ended on his iPad."; remoteCleanup(true); }
+    });
+    conn.on("close", () => {
+      if (remote.conn !== conn) return;
+      remote.conn = null;
+      if (!remote.want) return;
+      if (remote.inCall) {
+        remote.inCall = false; remote.s = null;
+        try { if (remote.media) remote.media.close(); } catch (e) {}
+        remote.media = remote.remote = null;
+        updateCallInset();
+        remoteRetry("lost");
+      } else remoteRetry("wait");
+    });
+  }
+
+  function remoteAnswered(conn) {
+    if (remote.inCall) return;
+    clearTimeout(remote.retryT);
+    remote.inCall = true; remote.status = "";
+    if (remote.muted == null) remote.muted = false;
+    conn.send({ t: "hello", name: remote.meta.name });
+    if (!rn.cur) notesStart();
+    const media = remote.peer.call(CALL_Q.get("call"), remote.local, { metadata: remote.meta });
+    remote.media = media;
+    media.on("stream", (s) => { if (remote.media === media) { remote.remote = s; updateCallInset(); } });
+    updateCallInset(); renderRemote();
+  }
+
+  function remoteRetry(why) {
+    if (!remote.want) return;
+    remote.status = {
+      wait: "⏳ Waiting for his iPad… It connects by itself as soon as someone with him taps 📹 Start a call.",
+      net: "Connection problem. Trying again…",
+      lost: "Lost the connection. Reconnecting…",
+    }[why];
+    renderRemote();
+    clearTimeout(remote.retryT);
+    remote.retryT = setTimeout(remotePeer, why === "wait" ? 2500 : 4000);
+  }
+
   function remoteCleanup(stopCamera) {
+    clearTimeout(remote.retryT);
+    clearTimeout(remote.dialT);
     try { if (remote.conn) remote.conn.close(); } catch (e) {}
     try { if (remote.media) remote.media.close(); } catch (e) {}
     try { if (remote.peer) remote.peer.destroy(); } catch (e) {}
@@ -2962,7 +3197,13 @@
     updateCallInset();
     renderRemote();
   }
-  function remoteLeave() { if (remote.conn && remote.conn.open) { try { remote.conn.send({ t: "end" }); } catch (e) {} } remote.status = "You left the call."; setTimeout(() => remoteCleanup(true), 150); }
+  function remoteLeave() {
+    remote.want = false;
+    if (remote.conn && remote.conn.open) { try { remote.conn.send({ t: "end" }); } catch (e) {} }
+    remote.status = "You left the call.";
+    setTimeout(() => remoteCleanup(true), 150);
+  }
+  function remoteCancel() { remote.want = false; remote.status = ""; remoteCleanup(true); }
 
   function remoteAlert(kind) {
     remote.alert = kind === "done" ? "👋 He tapped All done" : "✋ He tapped Break";
@@ -2990,17 +3231,23 @@
     const name = localStorage.getItem(NAME_KEY) || "";
     let body;
     if (!remote.inCall) {
-      body = `<div class="r-join">
+      body = remote.want ? `<div class="r-join">
           <h1>📹 Super Sounds call</h1>
-          <p>Join a practice call with his iPad. You'll see and hear each other, and you'll have the ⭐ Great / 🔁 Again buttons.</p>
-          <label class="field">Your name (he sees it in the video)
+          <p class="r-status big">${esc(remote.status || "Connecting…")}</p>
+          <p class="note">You can leave this page open. It keeps trying by itself.</p>
+          <button class="pill" data-r="cancel">✖ Cancel</button>
+        </div>` : `<div class="r-join">
+          <h1>📹 Super Sounds call</h1>
+          <p>A practice call with his iPad. You'll see and hear each other, and you'll have the ⭐ Great / 🔁 Again buttons.</p>
+          <label class="field">Your name (he sees it)
             <input type="text" id="r-name" maxlength="24" value="${esc(name)}" placeholder="e.g. Grandma" autocomplete="off"></label>
-          <button class="pill main" data-r="join">📹 Join with camera</button>
+          <button class="pill main big-btn" data-r="join">📹 Join the call</button>
           ${remote.status ? `<p class="r-status">${esc(remote.status)}</p>` : ""}
-          <p class="note">Live only: nothing is recorded. Your video goes straight to his iPad, encrypted.</p>
+          <p class="note">Keep this link (bookmark it or keep the message): it's the same every time.
+            Live only: nothing is recorded. Your video goes straight to his iPad, encrypted.</p>
         </div>`;
     } else if (!s) {
-      body = `<p class="r-status">Connected. Waiting for his iPad…</p>`;
+      body = `<p class="r-status big">✅ Connected. Loading his screen…</p>`;
     } else {
       body = remoteBodyHTML(s);
     }
@@ -3249,6 +3496,7 @@
       if (!b || b.disabled) return;
       const r = b.dataset.r;
       if (r === "join") remoteJoin();
+      else if (r === "cancel") remoteCancel();
       else if (r === "leave") { if (confirm("Leave the call?")) remoteLeave(); }
       else if (r === "ack") { remote.alert = null; renderRemote(); }
       else if (r === "pause") rSend({ t: "pause" });
@@ -3569,6 +3817,8 @@
           <h1>Grown-ups</h1>
         </header>
 
+        <section class="panel call-card" id="call-panel">${callPanelHTML()}</section>
+
         <section class="panel">
           <h2>How to play together</h2>
           <ol>
@@ -3745,8 +3995,6 @@
           <button class="pill" data-act="test-voice" style="align-self:flex-start">🔊 Test the voice</button>
         </section>
 
-        <section class="panel" id="call-panel">${callPanelHTML()}</section>
-
         <section class="panel">
           <h2>🎬 Star clips</h2>
           <p class="note">Records video while he says each word, and keeps the ones you mark ⭐ Great. He can watch them in
@@ -3817,6 +4065,7 @@
       case "kidStop": case "autoHear": case "buildBtn": case "saveTries": case "starClips": case "robot": case "robotPop":
         st[key] = el.checked; break;
       case "quiet": st.quiet = el.checked; applyQuiet(); break;
+      case "callRing": st.callRing = el.checked; setTimeout(ringSync, 0); break;
       case "warnWords": case "triesGoal": case "fxVol": st[key] = Number(el.value); break;
       case "greatFx": st.greatFx = el.value; break;
       case "buildLevel": case "buildModel": case "starPrompt": st[key] = el.value; break;
@@ -3891,8 +4140,10 @@
     "call-share": () => shareCallLink(),
     "call-copy": () => copyCallLink(),
     "call-new": () => {
-      if (call.state !== "off") return;
-      if (confirm("Make a new call link? The old link will stop working.")) { data.call = null; callIds(); rerenderGrown(); toast("New call link made."); }
+      if (call.state !== "off" && call.state !== "ready") return;
+      if (confirm("Make a new call link? The old link will stop working.")) {
+        endCall(true); data.call = null; callIds(); rerenderGrown(); toast("New call link made."); ringSync();
+      }
     },
     "tries-delete": async () => {
       let n = 0;
@@ -4031,7 +4282,13 @@
   // =================================================================
   makeCallInset();
   if (REMOTE_MODE) startRemote();
-  else { applyQuiet(); render(); }
+  else {
+    makeRingBox();
+    applyQuiet(); render();
+    ringSync();
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) ringSync(); });
+    window.addEventListener("online", () => ringSync());
+  }
 
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
     navigator.serviceWorker.register("sw.js").catch(() => {});
