@@ -1000,7 +1000,8 @@
     if (screen === "play" && name !== "play") { resetRecording(); stopSpeaking(); stopMirror(); stopStarCam(); }
     if (screen === "stars" && name !== "stars") closeStarView();
     if (screen === "grown" && name !== "grown") { stopGrownRecord(); stopSpeaking(); clearPendingPhoto(); }
-    if (name === "grown" && screen === "sounds") { screen = name; render(); scrollToId("sounds-panel"); return; }
+    if (name === "grown" && screen !== "grown") gPage = null;
+    if (name === "grown" && screen === "sounds") { screen = name; render(); scrollToId("g-tiles"); return; }
     if ((screen === "warm" || screen === "brk") && name !== screen) { if (session) session.tok++; stopSpeaking(); }
     if (screen === "build" && name !== "build") {
       stopBuildRec(true);
@@ -2994,7 +2995,7 @@
     let body;
     if (st === "live") {
       body = `<p class="call-now"><b>📹 On a call with ${esc(call.name || "a grown-up")}.</b></p>
-        <button class="pill danger big-btn" data-act="call-stop">📞 End call</button>`;
+        <button class="pill danger call-big" data-act="call-stop">📞 End call</button>`;
     } else if (st === "ringing") {
       body = `<p class="call-now"><b>📞 ${esc(call.name || "A grown-up")} is calling…</b></p>`;
     } else if (st === "waiting") {
@@ -3003,7 +3004,7 @@
         <button class="pill" data-act="call-stop" style="align-self:flex-start">⏹ Stop waiting</button>
         <p class="note">Keep the app open. Tap ✅ at the top to go back to his games while you wait.</p>`;
     } else {
-      body = `<button class="pill main big-btn" data-act="call-start">📹 Start a call</button>
+      body = `<button class="pill main call-big" data-act="call-start">📹 Start a call</button>
         <p class="note">The camera turns on, and the other grown-up joins with this iPad's link (you'll see it next).</p>`;
     }
     const ringRow = st === "live" || st === "waiting" ? "" : `
@@ -3241,7 +3242,7 @@
           <p>A practice call with his iPad. You'll see and hear each other, and you'll have the ⭐ Great / 🔁 Again buttons.</p>
           <label class="field">Your name (he sees it)
             <input type="text" id="r-name" maxlength="24" value="${esc(name)}" placeholder="e.g. Grandma" autocomplete="off"></label>
-          <button class="pill main big-btn" data-r="join">📹 Join the call</button>
+          <button class="pill main call-big" data-r="join">📹 Join the call</button>
           ${remote.status ? `<p class="r-status">${esc(remote.status)}</p>` : ""}
           <p class="note">Keep this link (bookmark it or keep the message): it's the same every time.
             Live only: nothing is recorded. Your video goes straight to his iPad, encrypted.</p>
@@ -3803,51 +3804,81 @@
       </div>`;
   }
 
-  function renderGrown() {
-    const st = S();
-    const onKeys = Object.keys(SOUNDS).filter((k) => st.sounds[k].on);
-    const soundsSummary = onKeys.length
-      ? onKeys.map((k) => `<span class="chip" style="${soundVars(k)}">${SOUNDS[k].cue} ${esc(SOUNDS[k].label)}</span>`).join("")
-      : `<span class="note">None yet: he'll see an empty home screen.</span>`;
+  // Grown-ups: a short main page (video call + 4 big buttons). Everything else sits on its own page or is folded away
+  // under ⚙️ More settings, so nobody has to scroll past every setting to find the one they need.
+  let gPage = null;              // null (main) | "words" | "voice" | "progress" | "more"
+  const gOpen = new Set();       // which folded sections are open (kept when the page redraws)
+  const G_TITLES = { words: "⭐ My words", voice: "🎙️ Record my voice", progress: "📊 Progress", more: "⚙️ More settings" };
 
+  function fold(id, title, body) {
+    return `<details class="panel fold" data-fold="${id}" ${gOpen.has(id) ? "open" : ""}>
+        <summary><h2>${title}</h2></summary>
+        <div class="fold-body">${body}</div>
+      </details>`;
+  }
+
+  function renderGrown() {
+    const pages = {
+      words: grownWordsHTML,
+      voice: grownVoiceHTML,
+      progress: () => `<section class="panel">${statsHTML()}</section>`,
+      more: grownMoreHTML,
+    };
+    if (gPage && !pages[gPage]) gPage = null;
+    const head = gPage
+      ? `<button class="icon-btn" data-act="gpage" data-p="" aria-label="Back to Grown-ups">⬅️</button>
+          <h1>${G_TITLES[gPage]}</h1>`
+      : `<button class="icon-btn" data-act="home" aria-label="Done">✅</button>
+          <h1>Grown-ups</h1>`;
     app.innerHTML = `
       <div class="screen grown">
         <header class="book-head">
-          <button class="icon-btn" data-act="home" aria-label="Done">✅</button>
-          <h1>Grown-ups</h1>
+          ${head}
         </header>
+        ${gPage ? pages[gPage]() : grownMainHTML()}
+      </div>`;
+  }
 
+  function grownMainHTML() {
+    const st = S();
+    const onCount = Object.keys(SOUNDS).filter((k) => st.sounds[k].on).length;
+    const nWords = data.myWords.length;
+    const nVoice = voices.keys.size;
+    const tile = (act, p, ico, name, sub) => `
+          <button class="g-tile" data-act="${act}"${p ? ` data-p="${p}"` : ""}>
+            <span class="g-ico" aria-hidden="true">${ico}</span><b>${name}</b><small>${sub}</small></button>`;
+    return `
         <section class="panel call-card" id="call-panel">${callPanelHTML()}</section>
 
-        <section class="panel">
-          <h2>How to play together</h2>
+        <div class="g-tiles" id="g-tiles">
+          ${tile("gpage", "words", "⭐", "My words", nWords ? `${nWords} word${nWords === 1 ? "" : "s"} from his life` : "Add words from his life")}
+          ${tile("gpage", "voice", "🎙️", "Record my voice", nVoice ? `${nVoice} recorded` : "He hears you, not the iPad")}
+          ${tile("sounds-menu", "", "🔤", "Sounds &amp; levels", onCount ? `${onCount} on his home screen` : "None on yet")}
+          ${tile("gpage", "progress", "📊", "Progress", "How he's doing")}
+        </div>
+
+        <button class="pill g-more" data-act="gpage" data-p="more">⚙️ More settings ›</button>
+
+        ${fold("howto", "❓ How to play together", `
           <ol>
             <li>He taps a sound. The iPad says each word slowly (🔊 replays it).</li>
             <li>He taps 🎤 <b>My turn</b> and says the word, then 👂 <b>Hear me</b> plays his voice back.</li>
             <li>You tap ⭐ <b>Great!</b> when the target sound was right, or 🔁 <b>Again</b> to have another go.
                 After ${MAX_TRIES} tries it moves on by itself, so he never gets stuck.</li>
             <li>Every finished round earns a sticker, no matter how it went.</li>
-            <li>For a longer session, tap ⏱️ <b>Practice time</b> on the home screen (see below).</li>
-            <li>🔧 <b>Build</b> is a game for asking for things (see below).</li>
+            <li>For a longer session, tap ⏱️ <b>Practice time</b> on the home screen.</li>
+            <li>🔧 <b>Build</b> is a game for asking for things.</li>
           </ol>
           <p class="note">Stop while it's still fun. Judge only the target sound,
-            not the rest of the word. If he sees a speech therapist, ask which level each sound should be on.</p>
-        </section>
+            not the rest of the word. If he sees a speech therapist, ask which level each sound should be on.
+            Practice time, Build-it and the other settings are in ⚙️ More settings.</p>`)}`;
+  }
 
-        <section class="panel">
-          <h2>Him</h2>
-          <label class="field">His name (shown on screen)
-            <input type="text" data-set="name" value="${esc(st.name)}" maxlength="24" autocomplete="off" placeholder="e.g. Sam">
-          </label>
-          <div class="field">Sticker collection
-            ${radioGroup("theme", Object.entries(THEMES).map(([id, t]) => [id, `${t.mascot} ${t.name}`]), st.theme)}
-          </div>
-        </section>
-
+  function grownWordsHTML() {
+    const st = S();
+    return `
         <section class="panel" id="my-words">
-          <h2>⭐ My words</h2>
-          <p class="note">Add words from his own life: family names, pets, toys, foods, places. They're saved on
-            this iPad only, never online. Add them in the Home Screen app, not in Safari (they keep separate lists).</p>
+          <p>Add words from his own life: family names, pets, toys, foods, places.</p>
           <div class="add-word">
             <label class="field">Word or short phrase
               <input type="text" id="mw-word" maxlength="40" autocomplete="off" placeholder="e.g. Grandma">
@@ -3865,40 +3896,50 @@
             </div>
             <button class="pill main" data-act="mw-add">➕ Add word</button>
           </div>
-          <label class="toggle"><input type="checkbox" data-set="mixMine" ${st.mixMine ? "checked" : ""}>
-            Mix My words into his rounds (about 1 in 3 words)</label>
-          <p class="note">Each sound with My words also gets a "⭐ My words" level, to practise only those.</p>
           <div id="mw-list">${myListHTML()}</div>
-        </section>
+          <label class="toggle"><input type="checkbox" data-set="mixMine" ${st.mixMine ? "checked" : ""}>
+            <span>Mix My words into his rounds (about 1 in 3 words)</span></label>
+          <p class="note">Each sound with My words also gets a "⭐ My words" level, to practise only those.
+            They're saved on this iPad only, never online. Add them in the Home Screen app, not in Safari (they keep separate lists).</p>
+        </section>`;
+  }
 
+  function grownVoiceHTML() {
+    const st = S();
+    return `
         <section class="panel">
-          <h2>🎙️ Grown-up voice</h2>
-          <p class="note">Record yourself (or his mom) saying the words, and he'll hear your voice instead of the iPad
-            voice. Say each word clearly and a little slowly, and lean on the target sound ("rrrabbit", "toaD").
-            Recordings are saved on this iPad only. Talking speed only changes the iPad voice.</p>
+          <p>Record yourself (or his mom) saying the words, and he'll hear your voice instead of the iPad voice.</p>
+          <p class="note">Say each word clearly and a little slowly, and lean on the target sound ("rrrabbit", "toaD").
+            Recordings are saved on this iPad only.</p>
           <label class="toggle"><input type="checkbox" data-set="useMyVoice" ${st.useMyVoice ? "checked" : ""}>
-            Play grown-up recordings when there is one</label>
+            <span>Play grown-up recordings when there is one</span></label>
           <div id="voice-box">${voiceBoxHTML()}</div>
-        </section>
+        </section>`;
+  }
 
-        <section class="panel" id="sounds-panel">
-          <h2>Sounds &amp; levels</h2>
-          <p class="note">On his home screen now:</p>
-          <div class="chips">${soundsSummary}</div>
-          <button class="pill main" data-act="sounds-menu" style="align-self:flex-start">🔤 Choose sounds &amp; levels (${Object.keys(SOUNDS).length} sounds) ›</button>
-        </section>
+  function grownMoreHTML() {
+    const st = S();
+    return `
+        <p class="note g-intro">Tap a heading to open it. Changes are saved straight away.</p>
 
-        <section class="panel">
-          <h2>⏱️ Practice time</h2>
+        ${fold("him", "👦 His name &amp; stickers", `
+          <label class="field">His name (shown on screen)
+            <input type="text" data-set="name" value="${esc(st.name)}" maxlength="24" autocomplete="off" placeholder="e.g. Sam">
+          </label>
+          <div class="field">Sticker collection
+            ${radioGroup("theme", Object.entries(THEMES).map(([id, t]) => [id, `${t.mascot} ${t.name}`]), st.theme)}
+          </div>`)}
+
+        ${fold("practice", "⏱️ Practice time", `
           <p class="note">A timed session in short blocks, like a speech therapy session. He listens first, then has
             his turn, gets a wiggle break and a sticker, has another turn, then opens a present. If you pick two sounds,
             he does one before the break and one after. Tap ⏸️ at any time to stop the timer.</p>
+          <label class="toggle"><input type="checkbox" data-set="sessionBtn" ${st.sessionBtn ? "checked" : ""}>
+            <span>Show the ⏱️ Practice time button on his home screen</span></label>
           <div class="field">Length
             ${radioGroup("sessionMins", [[5, "5 min"], [10, "10 min"], [15, "15 min"]], sessionMins())}
             <span class="note" id="plan-note">${esc(planText(sessionMins()))}</span>
           </div>
-          <label class="toggle"><input type="checkbox" data-set="sessionBtn" ${st.sessionBtn ? "checked" : ""}>
-            Show the ⏱️ Practice time button on his home screen</label>
           <div class="field">Warn before each change
             ${radioGroup("warnWords", [[0, "Off"], [1, "1 word"], [2, "2 words"], [3, "3 words"]], st.warnWords)}
             <span class="note">When the time is up, he finishes a few more words first and hears "Two more, then break time!".
@@ -3909,14 +3950,14 @@
             <span class="note">The count shows next to "Grown-up" during Practice time and in Progress. Research sessions
               often aim for about 100 tries, but ask his speech therapist what suits him.</span>
           </div>
-          <p class="note">Ask his speech therapist how long home practice should be. Short, regular practice usually works best.</p>
-        </section>
+          <p class="note">Ask his speech therapist how long home practice should be. Short, regular practice usually works best.</p>`)}
 
-        <section class="panel">
-          <h2>🔧 Build-it</h2>
+        ${fold("build", "🔧 Build-it", `
           <p class="note">A game for asking. He picks something to build (robot, rocket, train, fire truck, bathroom, cake),
             then taps a part he wants. He gets it by asking for it: you tap ✅ <b>He asked!</b> Any real try at his level counts,
             and the iPad says it back ("Here's the wheel!"). It's about asking, not perfect speech.</p>
+          <label class="toggle"><input type="checkbox" data-set="buildBtn" ${st.buildBtn ? "checked" : ""}>
+            <span>Show the 🔧 Build button on his home screen</span></label>
           <div class="field">How he asks
             ${radioGroup("buildLevel", [["word", "“wheel”"], ["want", "“want wheel”"], ["iwant", "“I want the wheel”"],
               ["please", "“Can I have the wheel, please?”"]], st.buildLevel)}
@@ -3927,13 +3968,9 @@
             <span class="note">Waiting gives him a chance to ask on his own: look at him and wait expectantly.
               Use "straight away" while the game is new, and "wait" once he knows it.</span>
           </div>
-          <label class="toggle"><input type="checkbox" data-set="buildBtn" ${st.buildBtn ? "checked" : ""}>
-            Show the 🔧 Build button on his home screen</label>
-          <p class="note">Try it at home too: keep a snack or a toy piece in your hand until he asks for it, then give it straight away.</p>
-        </section>
+          <p class="note">Try it at home too: keep a snack or a toy piece in your hand until he asks for it, then give it straight away.</p>`)}
 
-        <section class="panel">
-          <h2>🤖 Robot buddy</h2>
+        ${fold("robot", "🤖 Robot buddy", `
           <p class="note">A friendly robot in the corner of the card. Every word charges its core (tries count, not just ⭐),
             and ⭐ Great makes it say a short line full of sounds he's practising ("Let's go!", "Ten out of ten!").
             When the core is full he picks what it does: 💥 Pop (its parts spring off and snap back), 🚀 Fly or 💃 Dance.
@@ -3944,34 +3981,41 @@
             <span>Offer 💥 <b>Pop</b> as one of the choices</span></label>
           <p class="note">What he's picked so far: 💥 Pop ${data.robotPicks.pop || 0} · 🚀 Fly ${data.robotPicks.fly || 0} ·
             💃 Dance ${data.robotPicks.dance || 0}. If he nearly always picks Pop, the big moment is what he likes; if it's
-            spread out, it's having the choice.</p>
-        </section>
+            spread out, it's having the choice.</p>`)}
 
-        <section class="panel">
-          <h2>Game settings</h2>
+        ${fold("game", "🎮 Words &amp; listening", `
           <div class="field">Words per round
             ${radioGroup("perRound", [[3, "3"], [5, "5"], [8, "8"]], st.perRound)}
           </div>
           <div class="field">Talking speed
             ${radioGroup("rate", [[0.6, "Slow"], [0.75, "Medium"], [0.95, "Normal"]], st.rate)}
           </div>
+          <button class="pill" data-act="test-voice" style="align-self:flex-start">🔊 Test the voice</button>
           <label class="toggle"><input type="checkbox" data-set="autoSay" ${st.autoSay ? "checked" : ""}>
-            Say each word out loud when it appears</label>
+            <span>Say each word out loud when it appears</span></label>
           <label class="toggle"><input type="checkbox" data-set="mic" ${st.mic ? "checked" : ""}>
-            Use the microphone (My turn / Hear me)</label>
+            <span>Use the microphone (My turn / Hear me)</span></label>
           <label class="toggle"><input type="checkbox" data-set="handsFree" ${st.handsFree ? "checked" : ""}>
-            Hands-free: after the word is said, listen for him by itself (no need to tap My turn).
-            It stops when he goes quiet, or after 6 seconds if he says nothing.</label>
+            <span>Hands-free: after the word is said, listen for him by itself (no need to tap My turn).
+            It stops when he goes quiet, or after 6 seconds if he says nothing.</span></label>
+          <label class="toggle"><input type="checkbox" data-set="autoHear" ${st.autoHear ? "checked" : ""}>
+            <span>Play his voice back by itself after each try. Turn off for quicker tries (👂 Hear me still works).</span></label>
           <label class="toggle"><input type="checkbox" data-set="kidStop" ${st.kidStop ? "checked" : ""}>
             <span>Show his own ✋ <b>Break</b> and 👋 <b>All done</b> buttons on the card. Either one pauses so you can choose
             what to do. Honour them: it teaches him that asking works.</span></label>
-          <label class="toggle"><input type="checkbox" data-set="autoHear" ${st.autoHear ? "checked" : ""}>
-            Play his voice back by itself after each try. Turn off for quicker tries (👂 Hear me still works).</label>
+          <label class="toggle"><input type="checkbox" data-set="voiceMeter" ${st.voiceMeter ? "checked" : ""}>
+            <span>Big-voice meter while recording (encourages talking out loud instead of whispering)</span></label>
+          <div class="field">How loud counts as a big voice
+            ${radioGroup("voiceLevel", [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]], st.voiceLevel)}
+            <span class="note">If the meter never fills when he talks in a normal voice, choose Easy.</span>
+          </div>`)}
+
+        ${fold("sound", "🔔 Sound effects &amp; quiet mode", `
           <label class="toggle"><input type="checkbox" data-set="quiet" ${st.quiet ? "checked" : ""}>
             <span>🤫 <b>Quiet mode</b>: no sound effects, no bouncing or pulsing, and a softer voice.
             Also on the pause screen, for when it gets too much.</span></label>
           <label class="toggle"><input type="checkbox" data-set="sfx" ${st.sfx ? "checked" : ""}>
-            Sound effects (chimes, flush, animal and vehicle sounds)</label>
+            <span>Sound effects (chimes, flush, animal and vehicle sounds)</span></label>
           <div class="field">Sound effects volume
             ${radioGroup("fxVol", [[0.35, "Soft"], [0.65, "Medium"], [1, "Full"]], st.fxVol)}
           </div>
@@ -3979,24 +4023,15 @@
             ${radioGroup("greatFx", [["every", "Every time"], ["third", "Every 3rd"], ["none", "Only at the present"]], st.greatFx)}
           </div>
           <label class="toggle"><input type="checkbox" data-set="realSounds" ${st.realSounds ? "checked" : ""}>
-            Real recorded sounds: stickers moo, whistle and beep when he finds them or taps them in his book.
-            Turn off if any are too much for him.</label>
+            <span>Real recorded sounds: stickers moo, whistle and beep when he finds them or taps them in his book.
+            Turn off if any are too much for him.</span></label>
           <details class="sfx-test"><summary>🔊 Test the sound effects</summary>
             <p class="note">Tap to hear each one. These play even when the switches above are off.</p>
             <div class="sfx-grid">${Object.entries(SFX).map(([k, label]) =>
               `<button class="pill" data-act="sfx-test" data-k="${k}">${esc(label)}</button>`).join("")}</div>
-          </details>
-          <label class="toggle"><input type="checkbox" data-set="voiceMeter" ${st.voiceMeter ? "checked" : ""}>
-            Big-voice meter while recording (encourages talking out loud instead of whispering)</label>
-          <div class="field">How loud counts as a big voice
-            ${radioGroup("voiceLevel", [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]], st.voiceLevel)}
-            <span class="note">If the meter never fills when he talks in a normal voice, choose Easy.</span>
-          </div>
-          <button class="pill" data-act="test-voice" style="align-self:flex-start">🔊 Test the voice</button>
-        </section>
+          </details>`)}
 
-        <section class="panel">
-          <h2>🎬 Star clips</h2>
+        ${fold("stars", "🎬 Star clips", `
           <p class="note">Records video while he says each word, and keeps the ones you mark ⭐ Great. He can watch them in
             📖 Sticker book → 🎬 My best sounds, and the next time a word comes up he can watch himself say it first.
             Seeing himself get it right is a strong prompt (video self-modelling). Kept on this iPad only, never online and
@@ -4012,11 +4047,9 @@
           <div class="actions" style="justify-content:flex-start">
             <button class="pill" data-act="stars-export">📤 Save all to Files</button>
             <button class="pill danger" data-act="stars-delete">🗑 Delete all clips</button>
-          </div>
-        </section>
+          </div>`)}
 
-        <section class="panel">
-          <h2>🎙️ Voice report (optional)</h2>
+        ${fold("report", "🎙️ Voice report", `
           <p class="note">Keep his tries so a report tool on your computer can listen to them and write a report on how he did.
             Each try is saved on this iPad with only the word he was practising, the sound and level, your ⭐ or 🔁 and the day.
             No name and no device details, and <b>My words are never saved</b> (they can include family names).
@@ -4030,16 +4063,9 @@
           </div>
           <p class="note">Export makes one .zip file and opens the Share menu. Get it to the <b>inbox</b> folder
             inside <b>Super Sounds Reports</b> on your computer (USB cable, or a cloud drive folder that syncs to the computer),
-            then run <b>/speech-report</b> in Claude there. Delete the tries here once the report is made.</p>
-        </section>
+            then run <b>/speech-report</b> in Claude there. Delete the tries here once the report is made.</p>`)}
 
-        <section class="panel">
-          <h2>Progress</h2>
-          ${statsHTML()}
-        </section>
-
-        <section class="panel">
-          <h2>Privacy &amp; reset</h2>
+        ${fold("privacy", "🔒 Privacy &amp; reset", `
           <p class="note">Everything stays on this iPad. His own recordings are not saved: each one is deleted as
             soon as he moves to the next word, unless you turn on 🎙️ Voice report or 🎬 Star clips. Then they stay on this iPad until you
             export or delete them. 📹 Video calls are live only and never recorded. Grown-up recordings and My words photos are kept on this iPad until
@@ -4048,9 +4074,7 @@
             <button class="pill danger" data-act="reset-progress">Reset progress &amp; stars</button>
             <button class="pill danger" data-act="reset-stickers">Reset stickers</button>
             <button class="pill danger" data-act="reset-voices">Delete all grown-up recordings</button>
-          </div>
-        </section>
-      </div>`;
+          </div>`)}`;
   }
 
   function applySetting(el) {
@@ -4169,6 +4193,12 @@
     "brk-open": () => openBreakGift(),
     "brk-go": () => { if (session && screen === "brk") nextBlock(); },
     "grown-back": () => show("grown"),
+    gpage: (b) => {
+      stopGrownRecord(); stopSpeaking(); clearPendingPhoto();
+      gPage = b.dataset.p || null;
+      render();
+      window.scrollTo(0, 0);
+    },
     book: () => show("book"),
     listen: () => { player.pause(); sayCurrent(); },
     "coach-say": () => { player.pause(); sayModel(); },
@@ -4263,6 +4293,11 @@
     if (e.target.closest("[data-hold]")) toast("Grown-ups: press and hold for 2 seconds.");
   });
   app.addEventListener("contextmenu", (e) => { if (e.target.closest("[data-hold]")) e.preventDefault(); });
+  // "toggle" doesn't bubble, so listen in the capture phase.
+  app.addEventListener("toggle", (e) => {
+    const d = e.target;
+    if (d && d.dataset && d.dataset.fold) { if (d.open) gOpen.add(d.dataset.fold); else gOpen.delete(d.dataset.fold); }
+  }, true);
 
   // Stop the mic and voice if the app goes to the background.
   document.addEventListener("visibilitychange", () => {

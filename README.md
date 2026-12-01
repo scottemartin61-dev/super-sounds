@@ -24,7 +24,7 @@ Only the sounds a grown-up ticks show on his home screen. New sounds live in [wo
 ## How a round works
 1. He taps a sound. The iPad says each word slowly. Tap 🔊 to hear it again.
 2. He taps 🎤 **My turn** and says the word. A **big-voice meter** fills up as he talks, to encourage speaking out loud rather than whispering. 👂 **Hear me** plays his voice back.
-   **Hands-free** is on by default (switch it off in Grown-ups → Game settings): he doesn't need to tap: after the word is said, the app listens by itself (the button shows "Listening…"), keeps his word once he starts talking, and stops when he goes quiet. If he says nothing for 6 seconds it stops quietly. Background noise or a grown-up talking can also set it off.
+   **Hands-free** is on by default (switch it off in Grown-ups → ⚙️ More settings → 🎮 Words & listening): he doesn't need to tap: after the word is said, the app listens by itself (the button shows "Listening…"), keeps his word once he starts talking, and stops when he goes quiet. If he says nothing for 6 seconds it stops quietly. Background noise or a grown-up talking can also set it off.
 3. A grown-up taps ⭐ **Great!** or 🔁 **Again**. After a miss the game coaches him:
    - 1st miss: the word again, more slowly, with a "how to make it" card (picture and tip). The card has a 🪞 **Mirror** button that shows the front camera so he can watch his mouth. Nothing is recorded.
    - 2nd miss: the sound on its own first, then the word ("guh, guh, guh … goat").
@@ -35,29 +35,31 @@ Only the sounds a grown-up ticks show on his home screen. New sounds live in [wo
 A timed session in short blocks, like a speech therapy session. Tap ⏱️ on the home screen, pick 1 or 2 sounds, and tap ▶️ Start.
 A 15-minute session goes 👂 listen (2 min) → 🗣️ his turn (6 min) → 🎈 wiggle break with a sticker (1 min) → 🗣️ his turn (6 min) → 🎁 present.
 With two sounds he does one before the break and one after. A strip at the top shows where he is and the minutes left.
-Tap ⏸️ to pause or finish early (he still gets the present). Choose 5, 10 or 15 minutes in Grown-ups → Practice time.
+Tap ⏸️ to pause or finish early (he still gets the present). Choose 5, 10 or 15 minutes in Grown-ups → ⚙️ More settings → ⏱️ Practice time.
 When the time for a block is up, he gets a warning first: a couple more words, "Two more, then break time!", with dots (● ● 🎈) in the top bar.
 During Practice time the grown-up row counts his tries, with an optional goal. Each session is listed in Grown-ups → Progress.
 
 ### 🔧 Build-it
 A game for asking. Tap 🔧 **Build** on the home screen. He picks something to build (robot, rocket, train, fire truck, bathroom or cake),
 taps a part he wants, and gets it by asking for it: the grown-up taps ✅ **He asked!**. The iPad says it back ("Here's the wheel!").
-In Grown-ups → Build-it, choose how he asks ("wheel" → "want wheel" → "I want the wheel" → "Can I have the wheel, please?")
+In Grown-ups → ⚙️ More settings → 🔧 Build-it, choose how he asks ("wheel" → "want wheel" → "I want the wheel" → "Can I have the wheel, please?")
 and whether the iPad says it for him straight away or waits 5 seconds first. Progress shows how many things he asked for on his own.
 
 ### 🤖 Robot buddy
 A friendly robot sits in the corner of the word card. Every word charges its core (trying counts, not just ⭐), and
 ⭐ Great makes it say a short line in a robot voice ("Let's go!", "Ten out of ten!"). When the core is full (end of a round,
 or every 5 words in Practice time) he picks what it does: 💥 Pop (its parts spring off and snap back), 🚀 Fly or 💃 Dance.
-Grown-ups → 🤖 Robot buddy turns it off or removes Pop, and counts what he picks.
+Grown-ups → ⚙️ More settings → 🤖 Robot buddy turns it off or removes Pop, and counts what he picks.
 
 ### Break, All done and Quiet mode
 The card has two picture buttons for him: ✋ **Break** and 👋 **All done**. Either one pauses the game, says "Okay!", and lets
 the grown-up choose Keep going or Finish now (finishing still earns the present). Honouring them teaches him that asking works.
 🤫 **Quiet mode** (on the pause screen, or in Grown-ups) turns off sound effects and animations and softens the voice.
-Grown-ups → Game settings also sets the effects volume and whether ⭐ Great plays a sound every time, every 3rd time or only at the present.
+Grown-ups → ⚙️ More settings → 🔔 Sound effects & quiet mode also sets the effects volume and whether ⭐ Great plays a sound every time, every 3rd time or only at the present.
 
-The **Grown-ups** button on the home screen only opens if you press and hold it for 2 seconds. In there you can set:
+The **Grown-ups** button on the home screen only opens if you press and hold it for 2 seconds. The page fits on one screen:
+📹 Video call at the top, then four big buttons (⭐ My words, 🎙️ Record my voice, 🔤 Sounds & levels, 📊 Progress).
+Everything else is in **⚙️ More settings**, folded into short sections you tap to open. Between them you can set:
 - his name and sticker theme
 - which sounds show and the level for each one (e.g. just the sound → start / middle / end of words → sentences)
 - words per round, talking speed, microphone, chimes
@@ -81,7 +83,7 @@ Deleting the app from the Home Screen erases them, along with My words photos.
 
 ### Sound effects
 Stickers like 🐮 🚂 📷 make a real recorded sound when he finds them, and again when he taps them in the sticker book.
-The toilet theme flushes on ⭐ Great. You can switch these off in Grown-ups → Game settings, and test each one there first.
+The toilet theme flushes on ⭐ Great. You can switch these off in Grown-ups → ⚙️ More settings → 🔔 Sound effects & quiet mode, and test each one there first.
 The sounds are free public-domain recordings from BigSoundBank.com ([CREDITS.md](CREDITS.md)).
 
 ### 📹 Video call
@@ -101,7 +103,7 @@ with a count of ⭐ / 🔁 per word, and **📤 Share notes** sends them as text
 so check with his before using it for sessions.
 
 ### 🎬 Star clips (optional, off by default)
-With Grown-ups → 🎬 Star clips on, the camera records him while he says each word, and the tries you mark ⭐ Great are kept on the iPad.
+With Grown-ups → ⚙️ More settings → 🎬 Star clips on, the camera records him while he says each word, and the tries you mark ⭐ Great are kept on the iPad.
 - **Watch yourself:** the next time that word comes up he can watch his own ⭐ clip first (a 🎬 Watch me button, or played instead of
   the iPad voice). Seeing yourself get it right is a strong prompt (video self-modelling).
 - **Progress history:** 📖 Sticker book → 🎬 **My best sounds** shows each word with his **first ever ⭐** and his **newest**, so you
@@ -111,7 +113,7 @@ With Grown-ups → 🎬 Star clips on, the camera records him while he says each
 - **📤 Save all to Files** makes one .zip of the videos; **🗑 Delete all clips** clears them. Never online and never in the Voice report.
 
 ### 🎙️ Voice report (optional, off by default)
-Grown-ups → 🎙️ Voice report → **Save his tries for a voice report** keeps his judged tries on the iPad with only the word,
+Grown-ups → ⚙️ More settings → 🎙️ Voice report → **Save his tries for a voice report** keeps his judged tries on the iPad with only the word,
 sound, level, your ⭐/🔁 and the day. No name, and My words are never saved. **📤 Export for report** makes one .zip to copy
 to a computer, where a separate offline tool (not in this repo) transcribes the clips and writes a report for his parents.
 **🗑 Delete saved tries** clears them from the iPad. Ask his parents before turning it on: it's his voice.

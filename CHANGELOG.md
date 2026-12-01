@@ -3,6 +3,16 @@
 Every change to Super Sounds, newest first. The version number matches `VERSION` in [sw.js](sw.js),
 so you can tell which version an iPad is running.
 
+## v23 · 2026-12-01 · A tidier Grown-ups page
+- **Grown-ups now fits on one screen:** 📹 Video call at the top, then four big buttons: ⭐ **My words**,
+  🎙️ **Record my voice**, 🔤 **Sounds & levels** and 📊 **Progress**. Each opens its own page with a ⬅️ back button.
+- Everything else is under **⚙️ More settings**, folded into short sections you tap to open: his name & stickers,
+  Practice time, Build-it, Robot buddy, Words & listening, Sound effects & quiet mode, Star clips, Voice report, and
+  Privacy & reset. A section you open stays open while you're in Grown-ups.
+- "How to play together" is folded on the main page.
+- Fixed: v22's new call button style also changed the size of his 🔊 Listen / 🎤 My turn / 👂 Hear me buttons. They're back
+  to normal.
+
 ## v22 · 2026-11-30 · Simpler video calls
 - **📹 Video call is now the first thing in Grown-ups**, with one big **📹 Start a call** button. The QR code and
   **Send the link** appear straight after. The long explanation is folded under "About video calls".

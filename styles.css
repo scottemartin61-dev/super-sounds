@@ -1163,7 +1163,7 @@ th { color: var(--muted); font-weight: 700; }
 }
 /* ---------- v22: simpler video call ---------- */
 .call-card { border: 3px solid #b9e4c9; }
-.big-btn { font-size: 22px; padding: 16px 28px; align-self: flex-start; }
+.call-big { min-height: 64px; font-size: 22px; padding: 16px 28px; align-self: flex-start; }
 .call-now { font-size: 18px; margin: 0; }
 .call-now.ok { color: #2f7d4f; }
 .call-about summary { cursor: pointer; font-weight: 700; color: var(--muted); padding: 6px 0; }
@@ -1182,3 +1182,28 @@ body.quiet .ring-icon { animation: none; }
 .ring-yes, .ring-no { font: inherit; font-weight: 800; border: none; border-radius: 999px; cursor: pointer; padding: 18px 30px; }
 .ring-yes { background: #3fae6a; color: #fff; font-size: 26px; flex: 1 1 200px; box-shadow: 0 5px 0 #2a7d4b; }
 .ring-no { background: var(--again); color: var(--ink); font-size: 18px; }
+
+/* ---------------- v23: Grown-ups main page (big buttons, folded sections) ---------------- */
+.g-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+@media (min-width: 900px) { .g-tiles { grid-template-columns: repeat(4, 1fr); } }
+.g-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 140px; padding: 14px 10px; border-radius: 22px; background: var(--card); box-shadow: var(--shadow);
+  text-align: center; color: var(--ink);
+}
+.g-tile .g-ico { font-size: 48px; line-height: 1.1; }
+.g-tile b { font-size: 21px; }
+.g-tile small { font-size: 15px; font-weight: 700; color: var(--muted); }
+.g-more { font-size: 20px; }
+.g-intro { font-size: 16px; color: var(--muted); margin: 0 4px; }
+details.fold { display: block; padding: 0; }
+details.fold > summary {
+  list-style: none; cursor: pointer; padding: 18px 20px; min-height: 64px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::after { content: "›"; font-size: 32px; font-weight: 800; color: var(--muted); line-height: 1; transition: transform 0.2s ease; }
+details.fold[open] > summary::after { transform: rotate(90deg); }
+body.quiet details.fold > summary::after { transition: none; }
+details.fold > summary h2 { margin: 0; }
+.fold-body { display: flex; flex-direction: column; gap: 14px; padding: 0 20px 18px; }
