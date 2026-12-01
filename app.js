@@ -3241,13 +3241,18 @@
           <button class="pill" data-r="cancel">✖ Cancel</button>
         </div>` : `<div class="r-join">
           <h1>📹 Super Sounds call</h1>
-          <p>A practice call with his iPad. You'll see and hear each other, and you'll get the ⭐ Great / 🔁 Again buttons.</p>
-          <label class="field">Your name (he sees it)
-            <input type="text" id="r-name" maxlength="24" value="${esc(name)}" placeholder="e.g. Grandma" autocomplete="off"></label>
-          <button class="pill main call-big" data-r="join">📹 Join the call</button>
-          ${remote.status ? `<p class="r-status">${esc(remote.status)}</p>` : ""}
-          <p class="note">Keep this link (bookmark it or keep the message): it's the same every time.
-            Live only: nothing is recorded. Your video goes straight to his iPad, encrypted.</p>
+          ${remote.status ? `<p class="r-status big">${esc(remote.status)}</p>` : `<p class="r-lead">See and hear him, and help him practise.</p>`}
+          ${name && !remote.editName
+            ? `<p class="r-as">Joining as <b>${esc(name)}</b> · <button class="r-link" data-r="rename">Change</button></p>`
+            : `<label class="field r-name">Your name (he sees it)
+                <input type="text" id="r-name" maxlength="24" value="${esc(name)}" placeholder="e.g. Grandma" autocomplete="off"
+                  enterkeyhint="go"></label>`}
+          <button class="pill main call-big" data-r="join">📹 ${remote.status ? "Join again" : "Join the call"}</button>
+          <p class="r-hint">Your ${/iPhone|iPad|iPod|Android/.test(navigator.userAgent) ? "phone" : "browser"} may ask to use the camera and microphone. Tap <b>Allow</b>.</p>
+          <p class="note">💡 Keep this link. It's the same every time.</p>
+          <details class="call-about"><summary>About this call</summary>
+            <p class="note">Live only: nothing is recorded. Your video goes straight to his iPad, encrypted. During the call you get
+              ⭐ Great / 🔁 Again buttons and can start his games.</p></details>
         </div>`;
     } else if (!s) {
       body = `<p class="r-status big">✅ Connected. Loading his screen…</p>`;
@@ -3520,11 +3525,19 @@
   }
 
   if (REMOTE_MODE) {
+    // Enter (or Go on a phone keyboard) in the name box joins.
+    app.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && e.target.id === "r-name") { e.preventDefault(); remote.editName = false; remoteJoin(); }
+    });
     app.addEventListener("click", (e) => {
       const b = e.target.closest("[data-r]");
       if (!b || b.disabled) return;
       const r = b.dataset.r;
-      if (r === "join") remoteJoin();
+      if (r === "join") { remote.editName = false; remoteJoin(); }
+      else if (r === "rename") {
+        remote.editName = true; renderRemote();
+        const f = document.getElementById("r-name"); if (f) { f.focus(); f.select(); }
+      }
       else if (r === "cancel") remoteCancel();
       else if (r === "leave") { if (confirm("Leave the call?")) remoteLeave(); }
       else if (r === "ack") { remote.alert = null; renderRemote(); }

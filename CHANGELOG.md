@@ -3,6 +3,14 @@
 Every change to Super Sounds, newest first. The version number matches `VERSION` in [sw.js](sw.js),
 so you can tell which version an iPad is running.
 
+## v25 · 2026-12-01 · A simpler join screen
+- The call link opens on a short page: one line about the call, your name, and a big **📹 Join the call** button.
+- **Coming back?** It remembers your name and just says "Joining as Grandma · Change", so joining is one tap.
+- Pressing Enter (or Go on a phone keyboard) in the name box joins.
+- A blue tip says your phone may ask to use the camera and microphone, and to tap **Allow**.
+- "Keep this link" is one short line, and the privacy details are folded under "About this call".
+- After the call ends or a problem, the message shows at the top and the button says **📹 Join again**.
+
 ## v24 · 2026-12-01 · A simpler screen for the grown-up on the call
 - **📞 Leave, 🎙️ Mute and 📝 Notes are always at the bottom of the screen**, as three big buttons. Before, Leave could be
   off the bottom of a phone screen.

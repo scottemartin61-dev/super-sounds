@@ -89,7 +89,7 @@ The sounds are free public-domain recordings from BigSoundBank.com ([CREDITS.md]
 ### 📹 Video call
 His iPad and a grown-up somewhere else (a parent, grandparent or his therapist) can see and hear each other. On his iPad, Grown-ups →
 📹 Video call (at the top) → **📹 Start a call**, then **Send the link** (or let them scan the QR code with their phone's camera).
-The grown-up opens the link on their phone, tablet or computer and taps Join. The link is the same every time, and it can be
+The grown-up opens the link on their phone, tablet or computer and taps **📹 Join the call** (it remembers their name next time). The link is the same every time, and it can be
 opened first: it waits for his iPad and connects by itself, and reconnects by itself if the line drops.
 Optionally, **📞 Let them ring this iPad** (off unless you turn it on): while the app is open, the link makes his iPad ring
 with a big ✅ Answer button, and the camera stays off until someone answers.
