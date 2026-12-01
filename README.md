@@ -23,7 +23,7 @@ Only the sounds a grown-up ticks show on his home screen. New sounds live in [wo
 
 ## How a round works
 1. He taps a sound. The iPad says each word slowly. Tap 🔊 to hear it again.
-2. He taps 🎤 **My turn** and says the word. A **big-voice meter** fills up as he talks, to encourage speaking out loud rather than whispering. 👂 **Hear me** plays his voice back.
+2. He taps 🎤 **My turn** and says the word. A **loudness meter** fills up as he talks, to encourage speaking out loud rather than whispering. 👂 **Hear me** plays his voice back.
    **Hands-free** is on by default (switch it off in Grown-ups → ⚙️ More settings → 🎮 Words & listening): he doesn't need to tap: after the word is said, the app listens by itself (the button shows "Listening…"), keeps his word once he starts talking, and stops when he goes quiet. If he says nothing for 6 seconds it stops quietly. Background noise or a grown-up talking can also set it off.
 3. A grown-up taps ⭐ **Great!** or 🔁 **Again**. After a miss the game coaches him:
    - 1st miss: the word again, more slowly, with a "how to make it" card (picture and tip). The card has a 🪞 **Mirror** button that shows the front camera so he can watch his mouth. Nothing is recorded.
@@ -65,7 +65,7 @@ Everything else is in **⚙️ More settings**, folded into short sections you t
 - words per round, talking speed, microphone, chimes
 - how long Practice time lasts (5, 10 or 15 minutes), the warning before each change, and a tries goal
 - Quiet mode, effects volume, his Break / All done buttons, and whether his voice plays back after each try
-- the big-voice meter, and how loud counts as a big voice (Easy / Medium / Hard)
+- the loudness meter, and how loud he needs to be (Easy / Medium / Hard)
 
 It also has coaching tips for each sound and his progress (tries, % great, tricky words, days practised, Practice times).
 
@@ -94,7 +94,7 @@ opened first: it waits for his iPad and connects by itself, and reconnects by it
 Optionally, **📞 Let them ring this iPad** (off unless you turn it on): while the app is open, the link makes his iPad ring
 with a big ✅ Answer button, and the camera stays off until someone answers.
 On his iPad the grown-up appears in a small window in the corner; tap it to make it bigger (with his own picture, and an End button).
-The grown-up's screen shows him on video, the word he's on with the target sound highlighted and a coaching tip, and the
+The grown-up's screen shows him on video, the word he's on with the sound he is practising highlighted and a coaching tip, and the
 ⭐ Great / 🔁 Again / Skip buttons. They can also start a round, Practice time or Build-it, pause, and turn on Quiet mode.
 They get an alert when he taps ✋ Break or 👋 All done.
 Tapping a sound starts a round straight away; ⏱️ Practice time asks for 1 or 2 sounds first.

@@ -3,6 +3,17 @@
 Every change to Super Sounds, newest first. The version number matches `VERSION` in [sw.js](sw.js),
 so you can tell which version an iPad is running.
 
+## v26 · 2026-12-01 · Clearer wording
+- Buttons now say what they do. "🤫 Quiet: off" is now **🤫 Turn on quiet mode** (and **🔊 Turn off quiet mode**), on the
+  pause screen and on the caller's screen.
+- Caller's screen: **🏠 Go to his home screen** / **🏁 End Practice time**, "✅ He said it. Tap ⭐ Great or 🔁 Again.",
+  and "Only judge the highlighted sound, not the whole word."
+- "Target sound" is now "the highlighted sound" everywhere.
+- Settings choices are full phrases: "No warning", "No goal", "Every 3rd time", "Only for the present", "Record him (the
+  🎤 My turn and 👂 Hear me buttons)", "Show a loudness meter while he talks", "How loud he needs to be", and "Show his ⭐
+  clip of a word: With a 🎬 Watch me button / Instead of the iPad voice / Never".
+- Smaller fixes: "✖ Cancel the call", "🔈 Tap to turn on sound", "🗑 Clear his sticker book", "🗑 Clear progress & stars".
+
 ## v25 · 2026-12-01 · A simpler join screen
 - The call link opens on a short page: one line about the call, your name, and a big **📹 Join the call** button.
 - **Coming back?** It remembers your name and just says "Joining as Grandma · Change", so joining is one tap.

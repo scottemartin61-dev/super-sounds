@@ -1735,7 +1735,7 @@
   const anyPaused = () => !!(session && session.paused) || roundPaused() || !!(screen === "build" && build && build.paused);
 
   function quietBtnHTML() {
-    return `<button class="pill" data-act="quiet" aria-pressed="${!!S().quiet}">🤫 Quiet mode: ${S().quiet ? "on" : "off"}</button>`;
+    return `<button class="pill" data-act="quiet" aria-pressed="${!!S().quiet}">${S().quiet ? "🔊 Turn off quiet mode" : "🤫 Turn on quiet mode"}</button>`;
   }
 
   function pauseBoxHTML() {
@@ -2761,7 +2761,7 @@
       if (call.peer !== peer) return;
       const listening = call.state === "ready";
       if (e && e.type === "unavailable-id") {
-        if (!listening) toast("This iPad's call is already open somewhere else (another tab?).");
+        if (!listening) toast("This call is already open in another window. Close it there first.");
         endCall(true);
       } else if (fatalPeer(e)) {
         if (!listening) toast("Call connection problem. Check the internet.");
@@ -3001,7 +3001,7 @@
     } else if (st === "waiting") {
       body = `<p class="call-now"><b>⏳ Waiting for them to join…</b></p>
         ${linkBox("If they're with you, they can point their phone's camera at this:")}
-        <button class="pill" data-act="call-stop" style="align-self:flex-start">⏹ Stop waiting</button>
+        <button class="pill" data-act="call-stop" style="align-self:flex-start">✖ Cancel the call</button>
         <p class="note">Keep the app open. Tap ✅ at the top to go back to his games while you wait.</p>`;
     } else {
       body = `<button class="pill main call-big" data-act="call-start">📹 Start a call</button>
@@ -3040,7 +3040,7 @@
       <video id="call-self" playsinline autoplay muted></video>
       <span class="call-name" id="call-name"></span>
       <span class="call-wait" id="call-wait">📹 Connecting…</span>
-      <button class="call-sound hidden" id="call-sound">🔈 Tap to hear</button>
+      <button class="call-sound hidden" id="call-sound">🔈 Tap to turn on sound</button>
       <button class="call-end" id="call-end" aria-label="End the call">📞 End</button>`;
     document.body.appendChild(el);
     el.addEventListener("click", (e) => {
@@ -3442,9 +3442,9 @@
     const controls = `<div class="r-ipad">
         <span class="r-ipad-label">His iPad:</span>
         ${s.paused || idle ? "" : `<button class="pill" data-r="pause">⏸️ Pause</button>`}
-        <button class="pill" data-r="quiet">🤫 Quiet ${s.quiet ? "on" : "off"}</button>
+        <button class="pill" data-r="quiet">${s.quiet ? "🔊 Turn off quiet mode" : "🤫 Turn on quiet mode"}</button>
         ${s.screen === "home" || s.screen === "grown" || s.screen === "sounds" ? ""
-          : `<button class="pill" data-r="home">🏠 ${s.session ? "Finish" : "Home"}</button>`}
+          : `<button class="pill" data-r="home">${s.session ? "🏁 End Practice time" : "🏠 Go to his home screen"}</button>`}
       </div>`;
     let main = "";
     if (s.paused) {
@@ -3453,8 +3453,8 @@
         <button class="judge again" data-r="finish">🏁 Finish now</button></div></div>`;
     } else if (s.screen === "play" && s.play) {
       const p = s.play;
-      const recTxt = { listening: "👂 Listening for him…", recording: "🎤 Recording…", starting: "🎤 Starting the mic…" }[p.rec]
-        || (p.heard ? "✓ He's had a go: judge it" : "Waiting for him to say it");
+      const recTxt = { listening: "👂 Listening for him…", recording: "🎤 Recording…", starting: "🎤 Getting ready to listen…" }[p.rec]
+        || (p.heard ? "✅ He said it. Tap ⭐ Great or 🔁 Again." : "Waiting for him to say it…");
       main = `<div class="r-card">
           <p class="r-where">${esc(SOUNDS[p.sound].label)} · ${esc(p.level)}${p.n ? ` · word ${p.idx + 1} of ${p.n}` : ""}${p.tries ? ` · try ${p.tries + 1}` : ""}</p>
           ${remoteWordHTML(p.sound, p)}
@@ -3466,7 +3466,7 @@
           </div>
           <div class="r-btns small"><button class="pill" data-r="listen">🔊 Say the word again</button>
             ${p.coach >= 2 ? "" : `<button class="pill" data-r="coach-say">🔊 The sound on its own</button>`}</div>
-          <p class="note">Judge only the target sound. You hear him live on the call.</p>
+          <p class="note">Only judge the highlighted sound, not the whole word.</p>
         </div>`;
     } else if (s.screen === "warm" && s.warm) {
       main = `<div class="r-card"><p class="r-where">👂 Listening warm-up: he just listens</p>
@@ -3906,13 +3906,13 @@
           <ol>
             <li>He taps a sound. The iPad says each word slowly (🔊 replays it).</li>
             <li>He taps 🎤 <b>My turn</b> and says the word, then 👂 <b>Hear me</b> plays his voice back.</li>
-            <li>You tap ⭐ <b>Great!</b> when the target sound was right, or 🔁 <b>Again</b> to have another go.
+            <li>You tap ⭐ <b>Great!</b> when he said the highlighted sound right, or 🔁 <b>Again</b> to have another go.
                 After ${MAX_TRIES} tries it moves on by itself, so he never gets stuck.</li>
             <li>Every finished round earns a sticker, no matter how it went.</li>
             <li>For a longer session, tap ⏱️ <b>Practice time</b> on the home screen.</li>
             <li>🔧 <b>Build</b> is a game for asking for things.</li>
           </ol>
-          <p class="note">Stop while it's still fun. Judge only the target sound,
+          <p class="note">Stop while it's still fun. Only judge the highlighted sound,
             not the rest of the word. If he sees a speech therapist, ask which level each sound should be on.
             Practice time, Build-it and the other settings are in ⚙️ More settings.</p>`)}`;
   }
@@ -3952,7 +3952,7 @@
     return `
         <section class="panel">
           <p>Record yourself (or his mom) saying the words, and he'll hear your voice instead of the iPad voice.</p>
-          <p class="note">Say each word clearly and a little slowly, and lean on the target sound ("rrrabbit", "toaD").
+          <p class="note">Say each word clearly and a little slowly, and stress the sound he's practising ("rrrabbit", "toaD").
             Recordings are saved on this iPad only.</p>
           <label class="toggle"><input type="checkbox" data-set="useMyVoice" ${st.useMyVoice ? "checked" : ""}>
             <span>Play grown-up recordings when there is one</span></label>
@@ -3983,13 +3983,13 @@
             ${radioGroup("sessionMins", [[5, "5 min"], [10, "10 min"], [15, "15 min"]], sessionMins())}
             <span class="note" id="plan-note">${esc(planText(sessionMins()))}</span>
           </div>
-          <div class="field">Warn before each change
-            ${radioGroup("warnWords", [[0, "Off"], [1, "1 word"], [2, "2 words"], [3, "3 words"]], st.warnWords)}
+          <div class="field">Warn him before each change
+            ${radioGroup("warnWords", [[0, "No warning"], [1, "1 word"], [2, "2 words"], [3, "3 words"]], st.warnWords)}
             <span class="note">When the time is up, he finishes a few more words first and hears "Two more, then break time!".
               The top bar shows them as dots: ● ● 🎈. Changes he can see coming are easier.</span>
           </div>
           <div class="field">Tries goal for each Practice time
-            ${radioGroup("triesGoal", [[0, "None"], [50, "50"], [75, "75"], [100, "100"]], st.triesGoal)}
+            ${radioGroup("triesGoal", [[0, "No goal"], [50, "50"], [75, "75"], [100, "100"]], st.triesGoal)}
             <span class="note">The count shows next to "Grown-up" during Practice time and in Progress. Research sessions
               often aim for about 100 tries, but ask his speech therapist what suits him.</span>
           </div>
@@ -4037,7 +4037,7 @@
           <label class="toggle"><input type="checkbox" data-set="autoSay" ${st.autoSay ? "checked" : ""}>
             <span>Say each word out loud when it appears</span></label>
           <label class="toggle"><input type="checkbox" data-set="mic" ${st.mic ? "checked" : ""}>
-            <span>Use the microphone (My turn / Hear me)</span></label>
+            <span>Record him (the 🎤 My turn and 👂 Hear me buttons)</span></label>
           <label class="toggle"><input type="checkbox" data-set="handsFree" ${st.handsFree ? "checked" : ""}>
             <span>Hands-free: after the word is said, listen for him by itself (no need to tap My turn).
             It stops when he goes quiet, or after 6 seconds if he says nothing.</span></label>
@@ -4047,10 +4047,10 @@
             <span>Show his own ✋ <b>Break</b> and 👋 <b>All done</b> buttons on the card. Either one pauses so you can choose
             what to do. Honour them: it teaches him that asking works.</span></label>
           <label class="toggle"><input type="checkbox" data-set="voiceMeter" ${st.voiceMeter ? "checked" : ""}>
-            <span>Big-voice meter while recording (encourages talking out loud instead of whispering)</span></label>
-          <div class="field">How loud counts as a big voice
+            <span>Show a loudness meter while he talks (helps him use a big voice, not a whisper)</span></label>
+          <div class="field">How loud he needs to be
             ${radioGroup("voiceLevel", [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]], st.voiceLevel)}
-            <span class="note">If the meter never fills when he talks in a normal voice, choose Easy.</span>
+            <span class="note">If the meter never fills when he talks normally, choose Easy.</span>
           </div>`)}
 
         ${fold("sound", "🔔 Sound effects &amp; quiet mode", `
@@ -4062,8 +4062,8 @@
           <div class="field">Sound effects volume
             ${radioGroup("fxVol", [[0.35, "Soft"], [0.65, "Medium"], [1, "Full"]], st.fxVol)}
           </div>
-          <div class="field">Sound on ⭐ Great (chime or flush)
-            ${radioGroup("greatFx", [["every", "Every time"], ["third", "Every 3rd"], ["none", "Only at the present"]], st.greatFx)}
+          <div class="field">Play a sound when you tap ⭐ Great
+            ${radioGroup("greatFx", [["every", "Every time"], ["third", "Every 3rd time"], ["none", "Only for the present"]], st.greatFx)}
           </div>
           <label class="toggle"><input type="checkbox" data-set="realSounds" ${st.realSounds ? "checked" : ""}>
             <span>Real recorded sounds: stickers moo, whistle and beep when he finds them or taps them in his book.
@@ -4082,9 +4082,9 @@
             (they start when he starts talking), and the oldest non-first clips are removed if they pass 150 MB.</p>
           <label class="toggle"><input type="checkbox" data-set="starClips" ${st.starClips ? "checked" : ""}>
             <span>Record video of his tries and keep the ⭐ Great ones (the camera is on during his turn)</span></label>
-          <div class="field">Use his clips as the example
-            ${radioGroup("starPrompt", [["button", "🎬 Watch me button"], ["auto", "Play instead of the iPad voice"], ["off", "Don't use"]], st.starPrompt)}
-            <span class="note">"Play instead" shows his ⭐ clip of the word, then listens for his turn. Words without a clip use the iPad voice.</span>
+          <div class="field">Show his ⭐ clip of a word
+            ${radioGroup("starPrompt", [["button", "With a 🎬 Watch me button"], ["auto", "Instead of the iPad voice"], ["off", "Never"]], st.starPrompt)}
+            <span class="note">"Instead of the iPad voice" plays his ⭐ clip of the word, then listens for his turn. Words without a clip use the iPad voice.</span>
           </div>
           <p class="note" id="stars-saved">${starCountText()}</p>
           <div class="actions" style="justify-content:flex-start">
@@ -4114,9 +4114,9 @@
             export or delete them. 📹 Video calls are live only and never recorded. Grown-up recordings and My words photos are kept on this iPad until
             you delete them (deleting the app from the Home Screen erases them too). No accounts, ads or tracking.</p>
           <div class="actions" style="justify-content:flex-start">
-            <button class="pill danger" data-act="reset-progress">Reset progress &amp; stars</button>
-            <button class="pill danger" data-act="reset-stickers">Reset stickers</button>
-            <button class="pill danger" data-act="reset-voices">Delete all grown-up recordings</button>
+            <button class="pill danger" data-act="reset-progress">🗑 Clear progress &amp; stars</button>
+            <button class="pill danger" data-act="reset-stickers">🗑 Clear his sticker book</button>
+            <button class="pill danger" data-act="reset-voices">🗑 Delete all grown-up recordings</button>
           </div>`)}`;
   }
 
