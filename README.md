@@ -59,7 +59,8 @@ Grown-ups → ⚙️ More settings → 🔔 Sound effects & quiet mode also sets
 
 The **Grown-ups** button on the home screen only opens if you press and hold it for 2 seconds. The page fits on one screen:
 📹 Video call at the top, then four big buttons (⭐ My words, 🎙️ Record my voice, 🔤 Sounds & levels, 📊 Progress).
-Everything else is in **⚙️ More settings**, folded into short sections you tap to open. Between them you can set:
+Everything else is in **⚙️ More settings**, folded into short sections you tap to open. Tap the small ⓘ on any button
+to see what it does. Between them you can set:
 - his name and sticker theme
 - which sounds show and the level for each one (e.g. just the sound → start / middle / end of words → sentences)
 - words per round, talking speed, microphone, chimes

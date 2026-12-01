@@ -1023,6 +1023,8 @@
     if (screen === "grown") setTimeout(refreshTriesCount, 0);
     ({ home: renderHome, play: renderPlay, reward: renderReward, book: renderBook, grown: renderGrown, sounds: renderSounds,
       spick: renderSessionPick, warm: renderWarm, brk: renderBreak, bpick: renderBuildPick, build: renderBuild, stars: renderStars })[screen]();
+    hideTip();
+    if (screen === "grown" || screen === "sounds") addTips(app);
     sendState();
   }
 
@@ -3027,7 +3029,7 @@
         ${st === "off" || st === "ready" ? `<button class="pill" data-act="call-new" style="align-self:flex-start">🔄 Make a new link (the old one stops working)</button>` : ""}
       </details>`;
   }
-  function refreshCallPanel() { const el = document.getElementById("call-panel"); if (el) el.innerHTML = callPanelHTML(); }
+  function refreshCallPanel() { const el = document.getElementById("call-panel"); if (el) { el.innerHTML = callPanelHTML(); addTips(el); } }
 
   // ---------- The small video window in the corner (tap to make it bigger) ----------
   function makeCallInset() {
@@ -3860,6 +3862,86 @@
       </details>`;
   }
 
+  // ---------- ⓘ tips on Grown-ups buttons: tap the little ⓘ to see what a button does ----------
+  const TIPS = {
+    home: "Closes Grown-ups and goes back to his games. Your changes are already saved.",
+    "gpage:": "Goes back to the main Grown-ups page.",
+    "gpage:words": "Add words from his own life (names, pets, toys) with a picture. They're mixed into his practice.",
+    "gpage:voice": "Record yourself saying his practice words. He'll hear your voice instead of the iPad voice.",
+    "gpage:progress": "Shows how he's doing: tries, ⭐ Greats, tricky words and practice days.",
+    "gpage:more": "All the other settings: his name, Practice time, Build-it, the robot, sounds, video clips, reports and privacy.",
+    "sounds-menu": "Choose which sounds show on his home screen, and how hard each one is.",
+    "grown-back": "Goes back to Grown-ups.",
+    "call-start": "Turns on this iPad's camera and shows a link and QR code. The other grown-up opens the link to join.",
+    "call-share": "Sends the call link by message, email or another app.",
+    "call-copy": "Copies the call link so you can paste it into a message.",
+    "call-stop": () => call.state === "live" ? "Ends the video call for both of you."
+      : "Stops waiting and turns the camera off. The same link works next time.",
+    "call-new": "Makes a new call link. The old one stops working, so send the new one to anyone who should join.",
+    "mw-add": "Adds this word to his practice, for the sound you picked.",
+    "test-voice": "Says a word in the iPad voice at the talking speed you picked.",
+    "stars-export": "Saves all his star clips to the Files app, so you can keep or share them.",
+    "stars-delete": "Deletes all his star clips from this iPad. This can't be undone.",
+    "tries-export": "Makes one .zip file of his saved tries, to send to your computer for the voice report.",
+    "tries-delete": "Deletes all his saved tries from this iPad. This can't be undone.",
+    "reset-progress": "Clears his tries, ⭐ Greats and stars. His stickers stay.",
+    "reset-stickers": "Empties his sticker book so he can collect them all again.",
+    "reset-voices": "Deletes every word you've recorded. He'll hear the iPad voice again.",
+  };
+  const tipKey = (b) => b.dataset.act + (b.dataset.act === "gpage" ? ":" + (b.dataset.p || "") : "");
+  const tipText = (k) => (typeof TIPS[k] === "function" ? TIPS[k]() : TIPS[k]) || "";
+
+  function addTips(root) {
+    if (REMOTE_MODE || !root) return;
+    root.querySelectorAll("button[data-act]").forEach((b) => {
+      const k = tipKey(b);
+      if (!TIPS[k]) return;
+      b.setAttribute("aria-description", tipText(k));
+      if (b.querySelector(".tip-i")) return;
+      const i = document.createElement("span");
+      i.className = "tip-i";
+      i.dataset.tip = k;
+      i.textContent = "i";
+      i.setAttribute("aria-hidden", "true");
+      b.classList.add("has-tip");
+      b.appendChild(i);
+    });
+  }
+
+  function showTip(i) {
+    let el = document.getElementById("tip-bubble");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "tip-bubble";
+      el.className = "tip-bubble";
+      el.setAttribute("role", "status");
+      document.body.appendChild(el);
+    }
+    el.textContent = tipText(i.dataset.tip);
+    el.classList.add("show");
+    const r = i.getBoundingClientRect();
+    const w = Math.min(300, window.innerWidth - 24);
+    el.style.width = w + "px";
+    el.style.left = Math.max(12, Math.min(window.innerWidth - w - 12, r.right - w + 14)) + "px";
+    const below = r.bottom + 10;
+    el.style.top = below + "px";
+    const h = el.offsetHeight;
+    if (below + h > window.innerHeight - 12) el.style.top = Math.max(12, r.top - h - 10) + "px";
+    clearTimeout(showTip.t);
+    showTip.t = setTimeout(hideTip, 8000);
+  }
+  function hideTip() {
+    const el = document.getElementById("tip-bubble");
+    if (el) el.classList.remove("show");
+  }
+  // Tapping ⓘ shows the tip instead of pressing the button. Any other tap (or scrolling) closes it.
+  document.addEventListener("click", (e) => {
+    const i = e.target.closest && e.target.closest(".tip-i");
+    if (i) { e.preventDefault(); e.stopPropagation(); showTip(i); return; }
+    hideTip();
+  }, true);
+  window.addEventListener("scroll", hideTip, { passive: true });
+
   function renderGrown() {
     const pages = {
       words: grownWordsHTML,
@@ -3891,6 +3973,8 @@
           <button class="g-tile" data-act="${act}"${p ? ` data-p="${p}"` : ""}>
             <span class="g-ico" aria-hidden="true">${ico}</span><b>${name}</b><small>${sub}</small></button>`;
     return `
+        <p class="note g-intro">Tap <span class="tip-i demo" aria-hidden="true">i</span> on a button to see what it does.</p>
+
         <section class="panel call-card" id="call-panel">${callPanelHTML()}</section>
 
         <div class="g-tiles" id="g-tiles">

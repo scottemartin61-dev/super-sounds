@@ -3,6 +3,13 @@
 Every change to Super Sounds, newest first. The version number matches `VERSION` in [sw.js](sw.js),
 so you can tell which version an iPad is running.
 
+## v27 · 2026-12-01 · ⓘ tips on Grown-ups buttons
+- Buttons in Grown-ups have a small ⓘ in their top-right corner. Tap it to see a short note on what the button does
+  (for example, "Turns on this iPad's camera and shows a link and QR code…"). Tapping the button itself works as before.
+- The note closes when you tap anywhere else, scroll, or after 8 seconds.
+- A line at the top of Grown-ups says "Tap ⓘ on a button to see what it does."
+- The tips are only on grown-up pages, not on his game screens.
+
 ## v26 · 2026-12-01 · Clearer wording
 - Buttons now say what they do. "🤫 Quiet: off" is now **🤫 Turn on quiet mode** (and **🔊 Turn off quiet mode**), on the
   pause screen and on the caller's screen.
