@@ -1297,3 +1297,59 @@ body.r-muted-on { padding-top: 64px; }
   html, body { background: #fff; }
 }
 @media (max-width: 500px) { .ck-count { font-size: 17px; } }
+
+/* ---------------- v29: 💥 Word Smash ---------------- */
+.smash { overflow-x: clip; }
+.smash-card { gap: 12px; overflow: visible; }
+.smash-card .pic { font-size: clamp(72px, 16vmin, 160px); }
+.swall {
+  --bw: max(36px, min(110px, calc((min(100vw, 1100px) - 130px - (var(--n) - 1) * 14px) / var(--n))));
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0; row-gap: 8px; max-width: 100%;
+  cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none;
+  transition: gap 0.9s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.swall.split { gap: clamp(8px, 2vw, 22px); }
+.sblock {
+  min-width: var(--bw); height: min(118px, calc(var(--bw) * 1.1)); padding: 0 6px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: min(58px, calc(var(--bw) * 0.6)); font-weight: 900; color: var(--ink);
+  background: var(--c); border: 4px solid var(--d); border-radius: 14px;
+  box-shadow: inset 0 -8px 0 rgba(0, 0, 0, 0.12), 0 4px 0 rgba(0, 0, 0, 0.15);
+}
+.phase-wall .swall { animation: sready 1.6s ease-in-out infinite; }
+@keyframes sready { 50% { transform: scale(1.04); } }
+.swall.split .sblock { animation: sfly 0.8s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+@keyframes sfly { 0% { transform: none; } 35% { transform: translate(var(--dx), var(--dy)) rotate(var(--r)) scale(1.1); } 100% { transform: none; } }
+.swall.split .sblock.lit, .swall .sblock.lit2 { animation: slit 0.35s ease; }
+@keyframes slit { 50% { transform: translateY(-16px) scale(1.12); } }
+.phase-split .sblock.target, .phase-target .sblock.target {
+  background: #ff8a3d; border-color: #c2410c; color: #fff;
+  box-shadow: 0 0 0 6px rgba(255, 138, 61, 0.35), 0 0 28px rgba(255, 90, 20, 0.6);
+}
+.swall.split .sblock.target.lit { animation: slit 0.35s ease; }
+.phase-target .sblock.target { animation: swobble 0.6s ease-in-out infinite !important; }
+@keyframes swobble { 0%, 100% { transform: rotate(-4deg) scale(1.05); } 50% { transform: rotate(4deg) scale(1.14); } }
+.sblock.charged { background: #ffd54a; border-color: #b8860b; color: var(--ink); box-shadow: 0 0 18px rgba(255, 200, 0, 0.7); }
+.phase-boom .sblock.boomed { animation: sboom 0.7s ease both !important; }
+@keyframes sboom { 0% { transform: scale(1); } 30% { transform: scale(1.7); filter: brightness(2); } 100% { transform: scale(1); } }
+.swall.blast .sblock { animation: sblast 0.9s cubic-bezier(0.2, 0.7, 0.4, 1) forwards !important; }
+@keyframes sblast { to { transform: translate(var(--dx2), var(--dy2)) rotate(var(--r2)) scale(0.6); opacity: 0; } }
+.quiet .swall.blast { opacity: 0; }
+.smash-card.shake { animation: sshake 0.4s ease; }
+@keyframes sshake { 20% { transform: translate(-8px, 3px); } 40% { transform: translate(7px, -4px); } 60% { transform: translate(-5px, 2px); } 80% { transform: translate(3px, -1px); } }
+.sbit {
+  position: absolute; z-index: 3; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 3px;
+  background: var(--d); pointer-events: none; animation: sbit 1s cubic-bezier(0.15, 0.7, 0.4, 1) forwards;
+}
+.sbit.spark { background: none; width: auto; height: auto; font-size: 26px; }
+@keyframes sbit { to { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); opacity: 0; } }
+.smsg { font-size: clamp(22px, 3.6vmin, 32px); font-weight: 800; min-height: 1.3em; text-align: center; }
+.sm-wait { flex: 1; color: var(--muted); font-weight: 700; font-size: 18px; }
+.big-btn.sm-go:not(:disabled) { background: #ffb38a; }
+.kid-row.sm-row { grid-template-columns: 1fr 1.4fr; max-width: 640px; width: 100%; margin: 0 auto; }
+@media (max-height: 820px) and (orientation: landscape) {
+  .smash { gap: 10px; padding-top: 10px; }
+  .smash-card { min-height: 0; padding: 10px 16px; }
+  .smash-card .pic { font-size: clamp(56px, 13vmin, 120px); }
+  .sm-row .big-btn { min-height: 0; padding: 8px; }
+}

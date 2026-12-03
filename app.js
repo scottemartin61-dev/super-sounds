@@ -68,6 +68,7 @@
     goalRow: 2,         // …in this many word checks in a row
     goalHelp: true,     // count "Right with help" as right
     checkN: 10,         // words for each sound in a word check
+    smash: false,       // 💥 play his rounds as Word Smash
   };
   // How loud (RMS) counts as a "big voice" for each meter setting.
   const VOICE_THRESHOLDS = { easy: 0.035, medium: 0.065, hard: 0.11 };
@@ -1013,6 +1014,7 @@
     if (screen === "stars" && name !== "stars") closeStarView();
     if (screen === "grown" && name !== "grown") { stopGrownRecord(); stopSpeaking(); clearPendingPhoto(); }
     if (screen === "check" && name !== "check") { stopSpeaking(); check = null; }
+    if (screen === "smash" && name !== "smash") { stopSpeaking(); if (round && round.smash) round.smash.tok++; }
     if (name === "grown" && screen !== "grown" && screen !== "report" && screen !== "check") gPage = null;
     if (name === "grown" && screen === "sounds") { screen = name; render(); scrollToId("g-tiles"); return; }
     if ((screen === "warm" || screen === "brk") && name !== screen) { if (session) session.tok++; stopSpeaking(); }
@@ -1036,7 +1038,7 @@
     if (screen === "grown") setTimeout(refreshTriesCount, 0);
     ({ home: renderHome, play: renderPlay, reward: renderReward, book: renderBook, grown: renderGrown, sounds: renderSounds,
       spick: renderSessionPick, warm: renderWarm, brk: renderBreak, bpick: renderBuildPick, build: renderBuild, stars: renderStars,
-      check: renderCheck, report: renderReport })[screen]();
+      check: renderCheck, report: renderReport, smash: renderSmash })[screen]();
     hideTip();
     if (screen === "grown" || screen === "sounds" || screen === "report") addTips(app);
     sendState();
@@ -1112,6 +1114,10 @@
   function startRound(sound) {
     newTrySession();
     const level = S().sounds[sound].level;
+    if (S().smash) {
+      const sm = pickWords(sound, level, S().perRound * 3).filter(smashable).slice(0, S().perRound);
+      if (sm.length) { botCharge = 0; startSmash(sound, level, sm); return; }
+    }
     const items = pickWords(sound, level, S().perRound);
     if (!items.length) { toast("No words for this level yet."); return; }
     round = { sound, level, items, paused: false, idx: 0, tries: 0, greats: 0, busy: false, sayTok: 0, coach: 0 };
@@ -1572,6 +1578,354 @@
   }
 
   // =================================================================
+  //  💥 Word Smash: he smashes the word into its sounds, blows up his practice sound by saying it,
+  //  then the word goes back together and he says the whole word. Same words, buttons and progress
+  //  as the usual cards; only the way the round looks and plays is different.
+  // =================================================================
+  // Letter groups that make one sound, longest first (sh, ch, ee, ar…).
+  const CHUNKS = ["tch", "igh", "dge", "sh", "ch", "th", "ph", "wh", "ck", "ng", "qu", "ee", "ea", "oo", "ai", "ay", "oa",
+    "oe", "ie", "ue", "ou", "ow", "oi", "oy", "ar", "or", "er", "ir", "ur", "aw", "au", "ew",
+    "ll", "ss", "ff", "zz", "bb", "dd", "gg", "mm", "nn", "pp", "rr", "tt"];
+  function splitSounds(word) {
+    const orig = String(word).replace(/[^A-Za-z]/g, ""), w = orig.toLowerCase(), out = [];
+    let i = 0;
+    while (i < w.length) {
+      const rest = w.slice(i);
+      const c = rest === "le" && i > 0 && !/[aeiou]/.test(w[i - 1]) ? "le"   // apple, turtle
+        : CHUNKS.find((x) => rest.startsWith(x)) || w[i];
+      out.push(orig.slice(i, i + c.length));
+      i += c.length;
+    }
+    const n = out.length;   // a silent e at the end joins the block before it: kite → k · i · te
+    if (n > 2 && out[n - 1].toLowerCase() === "e" && !/[aeiouy]$/i.test(out[n - 2])) out.splice(n - 2, 2, out[n - 2] + out[n - 1]);
+    return out;
+  }
+  const smashable = (it) => !it.pair && !/\s/.test(it.w.trim()) && splitSounds(it.w).length >= 2;
+  function smashBlocks(k, item) {
+    const parts = splitSounds(item.w), h = SOUNDS[k].highlight;
+    return parts.map((t, i) => ({ t, target: h === "ending"
+      ? i === parts.length - 1 && !/^[aeiouy]+$/i.test(t)
+      : new RegExp(h.source, "i").test(t) }));
+  }
+
+  // Booms and pops, made on the fly like the other sound effects (soft, and off in Quiet mode).
+  function boom(power = 1) {
+    if (!fxOn()) return;
+    const ctx = audioCtx();
+    if (!ctx) return;
+    const t = ctx.currentTime, out = fxOut(ctx);
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer(ctx, 0.9);
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(600 + 1800 * power, t);
+    lp.frequency.exponentialRampToValueAtTime(120, t + 0.8);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.28 * power, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.85);
+    src.connect(lp).connect(g).connect(out);
+    src.start(t);
+    src.stop(t + 0.9);
+    const o = ctx.createOscillator(), og = ctx.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(40, t + 0.5);
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.exponentialRampToValueAtTime(0.32 * power, t + 0.01);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+    o.connect(og).connect(out);
+    o.start(t);
+    o.stop(t + 0.6);
+  }
+  function pop(i, n) {
+    if (!fxOn()) return;
+    const ctx = audioCtx();
+    if (!ctx) return;
+    const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "triangle";
+    o.frequency.value = 392 * Math.pow(2, i / Math.max(n - 1, 1));
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.16, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    o.connect(g).connect(fxOut(ctx));
+    o.start(t);
+    o.stop(t + 0.18);
+  }
+
+  // Bits that fly out of a block or the whole word (none in Quiet mode).
+  function smashBits(fromEl, n, big) {
+    if (S().quiet || !fromEl) return;
+    const card = document.getElementById("smash-card");
+    if (!card) return;
+    const cr = card.getBoundingClientRect(), r = fromEl.getBoundingClientRect();
+    const cx = r.left + r.width / 2 - cr.left, cy = r.top + r.height / 2 - cr.top;
+    for (let i = 0; i < n; i++) {
+      const b = document.createElement("span");
+      b.className = "sbit" + (i % 4 === 0 ? " spark" : "");
+      if (i % 4 === 0) b.textContent = big && i % 8 === 0 ? "💥" : "✨";
+      const a = Math.random() * Math.PI * 2, d = (big ? 140 : 70) + Math.random() * (big ? 220 : 110);
+      b.style.cssText = `left:${cx}px;top:${cy}px;--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d - 40}px;--r:${Math.random() * 720 - 360}deg`;
+      card.appendChild(b);
+      setTimeout(() => b.remove(), 1100);
+    }
+  }
+  function smashShake() {
+    const card = document.getElementById("smash-card");
+    if (!card || S().quiet) return;
+    card.classList.remove("shake");
+    void card.offsetWidth;
+    card.classList.add("shake");
+  }
+
+  function startSmash(sound, level, items) {
+    round = { sound, level, items, paused: false, idx: 0, tries: 0, greats: 0, busy: false, sayTok: 0, coach: 0, smash: null };
+    smashWord();
+    show("smash");
+    smSayWord();
+  }
+  function smashWord() {
+    round.smash = { phase: "wall", blocks: smashBlocks(round.sound, currentItem()), boomTries: 0, busy: false, tok: 0, msg: null };
+  }
+  // Runs fn later, unless the word has moved on, the step has changed or the game is paused.
+  function smLater(fn, ms) {
+    const sm = round && round.smash, tok = sm && sm.tok;
+    setTimeout(() => {
+      if (screen === "smash" && round && round.smash === sm && sm.tok === tok && !roundPaused()) fn();
+    }, ms);
+  }
+  const smModel = () => { const c = coachOf(round.sound); return c.model ? { text: c.model, say: c.modelSay } : { text: SOUNDS[round.sound].label }; };
+  function smSayWord(rate) { const it = currentItem(); speak([{ text: it.w, say: it.say }], null, rate); }
+
+  function smashMsg() {
+    const sm = round.smash;
+    if (sm.msg) return sm.msg;
+    return {
+      wall: "👆 Smash the word!",
+      split: "Look at all the pieces!",
+      target: `💥 Blow it up! Say: ${smModel().text}`,
+      boom: "BOOM! 💥",
+      word: "Now say the whole word!",
+      finale: ["Great job!", "You did it!", "Super sound!", "Wow!", "KABOOM!"][round.idx % 5],
+    }[sm.phase];
+  }
+  function smashGrownHTML() {
+    const sm = round.smash, lab = esc(SOUNDS[round.sound].label), dis = sm.busy ? "disabled" : "";
+    const skip = `<button class="judge skip" data-act="skip" ${sm.phase === "finale" ? "disabled" : ""}>Skip ➜</button>`;
+    if (sm.phase === "target") return `<span class="label">Grown-up:</span>
+        <button class="judge great" data-act="great" ${dis}>💥 He said ${lab}!</button>
+        <button class="judge again" data-act="again" ${dis}>🔁 Again</button>${skip}`;
+    if (sm.phase === "word" || sm.phase === "finale") return `<span class="label">Grown-up:</span>
+        <button class="judge great" data-act="great" ${dis}>⭐ Great!</button>
+        <button class="judge again" data-act="again" ${dis}>🔁 Again</button>${skip}`;
+    return `<span class="label">Grown-up:</span>
+        <span class="sm-wait">${sm.phase === "wall" ? "Let him smash the word." : sm.phase === "boom" ? "Now the word goes back together." : "Watch the pieces light up."}</span>${skip}`;
+  }
+
+  function renderSmash() {
+    const s = SOUNDS[round.sound], item = currentItem(), sm = round.smash;
+    const dots = round.items.map((_, i) => `<span class="dot ${i < round.idx ? "done" : i === round.idx ? "now" : ""}"></span>`).join("");
+    const blocks = sm.blocks.map((b, i) => `<span class="sblock ${b.target ? "target" : ""}" data-i="${i}">${esc(b.t)}</span>`).join("");
+    app.innerHTML = `
+      <div class="screen smash" style="${soundVars(round.sound)}">
+        <header class="topbar">
+          <button class="icon-btn" data-act="home" aria-label="Stop and go home">🏠</button>
+          <div class="dots" aria-label="Word ${round.idx + 1} of ${round.items.length}">${dots}</div>
+          <div class="stars" aria-label="${data.stars} stars">⭐ ${data.stars}</div>
+        </header>
+        <div class="cue">${s.cue} ${esc(s.label)} · 💥 Word Smash</div>
+        <main class="card smash-card phase-${sm.phase}" id="smash-card">
+          <div class="pic" aria-hidden="true">${picHTML(item)}</div>
+          <div class="swall" id="swall" style="--n:${sm.blocks.length}" aria-label="${esc(item.w)}">${blocks}</div>
+          <div class="smsg" id="smsg" aria-live="polite">${esc(smashMsg())}</div>
+          ${kidStopHTML()}
+        </main>
+        <section class="kid-row sm-row">
+          <button class="big-btn" data-act="sm-listen"><span class="ico">🔊</span>Listen</button>
+          <button class="big-btn sm-go" data-act="sm-smash" ${sm.phase === "wall" ? "" : "disabled"}><span class="ico">💥</span>Smash!</button>
+        </section>
+        <section class="grown-row" aria-label="Grown-up buttons" id="sm-grown">${smashGrownHTML()}</section>
+        ${pauseHTML()}
+      </div>`;
+  }
+  function smashUpdate() {
+    if (screen !== "smash" || !round || !round.smash) return;
+    const sm = round.smash, card = document.getElementById("smash-card");
+    if (card) { card.classList.remove("phase-wall", "phase-split", "phase-target", "phase-boom", "phase-word", "phase-finale"); card.classList.add("phase-" + sm.phase); }
+    const m = document.getElementById("smsg");
+    if (m) m.textContent = smashMsg();
+    const g = document.getElementById("sm-grown");
+    if (g) g.innerHTML = smashGrownHTML();
+    const b = app.querySelector('[data-act="sm-smash"]');
+    if (b) b.disabled = sm.phase !== "wall";
+    sendState();
+  }
+  function setPhase(phase, busy) {
+    const sm = round.smash;
+    sm.phase = phase;
+    sm.busy = !!busy;
+    sm.msg = null;
+    sm.tok++;
+    smashUpdate();
+  }
+
+  // 1. He smashes the wall: the blocks fly apart and land spaced out, then light up one by one.
+  function smSmash() {
+    const sm = round && round.smash;
+    if (screen !== "smash" || !sm || sm.phase !== "wall" || roundPaused()) return;
+    round.sayTok++;
+    stopSpeaking();
+    setPhase("split", true);
+    const wall = document.getElementById("swall");
+    const els = wall ? [...wall.children] : [];
+    els.forEach((el) => {
+      el.style.setProperty("--dx", `${Math.random() * 160 - 80}px`);
+      el.style.setProperty("--dy", `${-60 - Math.random() * 120}px`);
+      el.style.setProperty("--r", `${Math.random() * 120 - 60}deg`);
+    });
+    if (wall) wall.classList.add("split");
+    boom(0.7);
+    smashShake();
+    smashBits(wall, 16, false);
+    els.forEach((el, i) => smLater(() => { el.classList.add("lit"); pop(i, els.length); }, 800 + i * 380));
+    smLater(afterSplit, 900 + els.length * 380 + 300);
+  }
+  function afterSplit() {
+    if (round.smash.blocks.some((b) => b.target)) toTarget(); else toWord();
+  }
+  // 2. His sound glows. He says it, the grown-up taps 💥, and it blows up.
+  function toTarget() {
+    setPhase("target", false);
+    speak([{ text: "Your turn!" }, smModel()], null, slowRate());
+  }
+  function smBoom() {
+    setPhase("boom", true);
+    const wall = document.getElementById("swall");
+    const els = wall ? [...wall.querySelectorAll(".sblock.target")] : [];
+    els.forEach((el) => { el.classList.add("boomed", "charged"); smashBits(el, 18, false); });
+    boom(0.9);
+    smashShake();
+    smLater(toWord, 1300);
+  }
+  // 3. The pieces slide back together, lighting up in order, and the iPad says the word slowly.
+  function toWord() {
+    setPhase("word", true);
+    const wall = document.getElementById("swall");
+    if (wall) wall.classList.remove("split");
+    const els = wall ? [...wall.children] : [];
+    els.forEach((el, i) => smLater(() => {
+      el.classList.remove("lit2");
+      void el.offsetWidth;
+      el.classList.add("lit2");
+      pop(i, els.length);
+    }, 900 + i * 260));
+    smLater(() => {
+      round.smash.busy = false;
+      smashUpdate();
+      smSayWord(slowRate());
+    }, 1100 + els.length * 260);
+  }
+  // 4. He says the whole word: ⭐ Great blows the whole thing up.
+  function smFinale() {
+    const item = currentItem();
+    record(item, true);
+    round.greats++;
+    data.stars++;
+    save();
+    const st = app.querySelector(".stars");
+    if (st) st.textContent = `⭐ ${data.stars}`;
+    setPhase("finale", true);
+    const wall = document.getElementById("swall");
+    if (wall) {
+      [...wall.children].forEach((el) => {
+        const a = Math.random() * Math.PI * 2, d = 300 + Math.random() * 300;
+        el.style.setProperty("--dx2", `${Math.cos(a) * d}px`);
+        el.style.setProperty("--dy2", `${Math.sin(a) * d - 150}px`);
+        el.style.setProperty("--r2", `${Math.random() * 1080 - 540}deg`);
+      });
+      wall.classList.add("blast");
+    }
+    boom(1);
+    smashShake();
+    smashBits(wall, 30, true);
+    setTimeout(() => chime("small"), 350);
+    smLater(smNext, 1800);
+  }
+  function smNext() {
+    if (screen !== "smash" || !round) return;
+    if (roundPaused()) { round.resumeNext = true; return; }
+    stopSpeaking();
+    round.idx++;
+    round.tries = 0;
+    if (round.idx >= round.items.length) { finishRound(); return; }
+    smashWord();
+    render();
+    smSayWord();
+  }
+  // After a pause, pick up the step he was on.
+  function smResume() {
+    const sm = round.smash;
+    if (round.resumeNext) { round.resumeNext = false; smNext(); return; }
+    if (sm.phase === "wall") smSayWord();
+    else if (sm.phase === "split") afterSplit();
+    else if (sm.phase === "target") toTarget();
+    else if (sm.phase === "boom") toWord();
+    else if (sm.phase === "word") { sm.busy = false; smashUpdate(); smSayWord(slowRate()); }
+    else smNext();
+  }
+
+  // The grown-up buttons (also pressed by a grown-up on a video call).
+  function smGreat() {
+    const sm = round && round.smash;
+    if (!sm || sm.busy) return;
+    if (sm.phase === "target") smBoom();
+    else if (sm.phase === "word") smFinale();
+  }
+  function smAgain() {
+    const sm = round && round.smash;
+    if (!sm || sm.busy) return;
+    if (sm.phase === "target") {
+      sm.boomTries++;
+      if (sm.boomTries >= 2) {
+        sm.busy = true;
+        sm.msg = "Good trying! Now the whole word.";
+        smashUpdate();
+        smLater(toWord, 1400);
+      } else {
+        sm.msg = `Listen: ${smModel().text}. Your turn!`;
+        smashUpdate();
+        speak([smModel()], null, slowRate());
+      }
+    } else if (sm.phase === "word") {
+      record(currentItem(), false);
+      round.tries++;
+      if (round.tries >= MAX_TRIES) {
+        sm.busy = true;
+        sm.msg = "Good trying! Let's try a new one.";
+        smashUpdate();
+        boom(0.3);
+        smLater(smNext, 1600);
+      } else {
+        sm.msg = "Listen again, then your turn!";
+        smashUpdate();
+        smSayWord(slowRate());
+      }
+    }
+  }
+  function smSkip() {
+    const sm = round && round.smash;
+    if (!sm || sm.phase === "finale") return;
+    sm.tok++;
+    smNext();
+  }
+  function smListen() {
+    const sm = round && round.smash;
+    if (!sm || roundPaused()) return;
+    if (sm.phase === "target") speak([smModel()], null, slowRate());
+    else smSayWord(sm.phase === "word" ? slowRate() : undefined);
+  }
+
+  // =================================================================
   //  Practice time: a timed session in short blocks, like a therapy session.
   //  Listen (warm-up) → your turn → wiggle break + sticker → your turn → present.
   // =================================================================
@@ -1796,7 +2150,7 @@
   function pauseAny(kind) {
     pauseKind = kind;
     if (inSession()) pauseSession();
-    else if (screen === "play" && round && !round.session) {
+    else if ((screen === "play" || screen === "smash") && round && !round.session) {
       if (!round.paused) {
         round.paused = true;
         round.sayTok++;
@@ -1837,6 +2191,7 @@
     const c = document.getElementById("pause-cover");
     if (c) c.classList.add("hidden");
     sendState();
+    if (screen === "smash") { smResume(); return; }
     if (round.resumeNext) { round.resumeNext = false; nextWord(); return; }
     if (!round.busy) sayCurrent();
   }
@@ -1845,7 +2200,7 @@
     stopSpeaking();
     if (session) { finishSessionNow(); return; }
     if (build && screen === "build") { build.paused = false; finishBuild(); return; }
-    if (round && screen === "play") { round.paused = false; finishRound(); }
+    if (round && (screen === "play" || screen === "smash")) { round.paused = false; finishRound(); }
   }
 
   function pauseSession() {
@@ -2713,11 +3068,12 @@
     const pic = (it) => (it.photo ? "📷" : it.p);
     const s = { t: "state", screen, stars: data.stars, paused: anyPaused(), pauseKind, quiet: !!S().quiet,
       sounds: Object.keys(SOUNDS).filter((k) => S().sounds[k].on), picks: S().sessionPicks, mins: sessionMins() };
-    if (screen === "play" && round) {
+    if ((screen === "play" || screen === "smash") && round) {
       const it = currentItem();
       s.play = { sound: round.sound, w: it.w, hl: it.hl || null, pair: it.pair || null, pp: it.pp || null, pic: pic(it),
         level: (findLevel(round.sound, round.level) || {}).name || "", idx: round.idx, n: round.session ? 0 : round.items.length,
-        tries: round.tries, coach: round.coach, rec: rec.state, heard: !!rec.url, busy: round.busy, session: !!round.session };
+        tries: round.tries, coach: round.coach, rec: rec.state, heard: !!rec.url, session: !!round.session,
+        busy: round.smash ? round.smash.busy || !["target", "word"].includes(round.smash.phase) : round.busy };
     }
     if (session && session.bi >= 0 && session.bi < session.blocks.length) {
       s.session = { blocks: session.blocks.map((b) => b.t), bi: session.bi, tries: session.tries, greats: session.greats,
@@ -2736,7 +3092,7 @@
 
   // Buttons the grown-up on the call may press, and the screens they work on.
   const REMOTE_ACTS = {
-    great: ["play"], again: ["play"], skip: ["play"], listen: ["play"], "coach-say": ["play"],
+    great: ["play", "smash"], again: ["play", "smash"], skip: ["play", "smash"], listen: ["play", "smash"], "coach-say": ["play"],
     "warm-next": ["warm"], "block-skip": ["warm"], "brk-go": ["brk"], "brk-open": ["brk"],
     "b-give": ["build"], "b-say": ["build"], "b-gift": ["build"], open: ["reward"], "again-round": ["reward"],
     "b-open": ["home", "reward", "book", "stars"], start: ["home", "reward", "book", "stars"],
@@ -2746,7 +3102,7 @@
     if (m.t === "hello") { call.name = String(m.name || "Grown-up").slice(0, 24); updateCallInset(); sendState(); return; }
     if (m.t === "end") { callDropped(true); return; }
     if (m.t === "pause") { anyPaused() ? resumeAny() : pauseAny("pause"); return; }
-    if (m.t === "finish") { if (anyPaused()) finishAny(); else if (session) finishSessionNow(); else if (build) finishBuild(); else if (round && screen === "play") finishRound(); return; }
+    if (m.t === "finish") { if (anyPaused()) finishAny(); else if (session) finishSessionNow(); else if (build) finishBuild(); else if (round && (screen === "play" || screen === "smash")) finishRound(); return; }
     if (m.t === "quiet") { actions.quiet(); sendState(); return; }
     if (m.t === "home") { if (session) finishSessionNow(); else show("home"); return; }
     if (m.t === "session" && Array.isArray(m.sounds)) {
@@ -4496,6 +4852,14 @@
             ${radioGroup("theme", Object.entries(THEMES).map(([id, t]) => [id, `${t.mascot} ${t.name}`]), st.theme)}
           </div>`)}
 
+        ${fold("smash", "💥 Word Smash", `
+          <p>A different way to play his rounds. He smashes the word into its sounds, blows up his practice sound
+            by saying it, then the word goes back together and he says the whole word.</p>
+          <label class="toggle"><input type="checkbox" data-set="smash" ${st.smash ? "checked" : ""}>
+            <span>Play his rounds as Word Smash</span></label>
+          <p class="note">Your ⭐ Great and 🔁 Again buttons, his stars and his progress work the same way.
+            Practice time, sentences and word pairs still use the usual cards. Quiet mode makes the booms silent and stops the shaking.</p>`)}
+
         ${fold("practice", "⏱️ Practice time", `
           <p class="note">A timed session in short blocks, like a speech therapy session. He listens first, then has
             his turn, gets a wiggle break and a sticker, has another turn, then opens a present. If you pick two sounds,
@@ -4652,7 +5016,7 @@
       case "perRound": st.perRound = Number(el.value); break;
       case "rate": st.rate = Number(el.value); break;
       case "autoSay": case "mic": case "sfx": case "voiceMeter": case "useMyVoice": case "mixMine": case "handsFree": case "realSounds":
-      case "kidStop": case "autoHear": case "buildBtn": case "saveTries": case "starClips": case "robot": case "robotPop":
+      case "kidStop": case "autoHear": case "buildBtn": case "saveTries": case "starClips": case "robot": case "robotPop": case "smash":
         st[key] = el.checked; break;
       case "quiet": st.quiet = el.checked; applyQuiet(); break;
       case "callRing": st.callRing = el.checked; setTimeout(ringSync, 0); break;
@@ -4805,15 +5169,17 @@
       window.scrollTo(0, 0);
     },
     book: () => show("book"),
-    listen: () => { player.pause(); sayCurrent(); },
+    listen: () => { player.pause(); if (screen === "smash") smListen(); else sayCurrent(); },
     "coach-say": () => { player.pause(); sayModel(); },
     mirror: () => toggleMirror(),
     record: () => (rec.state === "recording" ? stopRecording()
       : rec.state === "listening" ? switchToManual() : startRecording()),
     hear: () => playBack(),
-    great: onGreat,
-    again: onAgain,
-    skip: onSkip,
+    great: () => (screen === "smash" ? smGreat() : onGreat()),
+    again: () => (screen === "smash" ? smAgain() : onAgain()),
+    skip: () => (screen === "smash" ? smSkip() : onSkip()),
+    "sm-smash": () => smSmash(),
+    "sm-listen": () => smListen(),
     open: openGift,
     "again-round": () => startRound(round.sound),
     "test-voice": () => say("Hi! Let's practise. Boat. Lion. Fish."),
@@ -4898,6 +5264,7 @@
     if (e.target.closest("[data-hold]")) toast("Grown-ups: press and hold for 2 seconds.");
   });
   app.addEventListener("contextmenu", (e) => { if (e.target.closest("[data-hold]")) e.preventDefault(); });
+  app.addEventListener("pointerdown", (e) => { if (screen === "smash" && e.target.closest("#swall")) smSmash(); });
   // "toggle" doesn't bubble, so listen in the capture phase.
   app.addEventListener("toggle", (e) => {
     const d = e.target;

@@ -39,6 +39,11 @@ Tap ⏸️ to pause or finish early (he still gets the present). Choose 5, 10 or
 When the time for a block is up, he gets a warning first: a couple more words, "Two more, then break time!", with dots (● ● 🎈) in the top bar.
 During Practice time the grown-up row counts his tries, with an optional goal. Each session is listed in Grown-ups → Progress.
 
+### 💥 Word Smash
+Turn it on in Grown-ups → ⚙️ More settings → 💥 Word Smash, and his rounds become a smashing game. Each word is a wall of blocks,
+one per sound. He smashes the wall, the blocks light up one by one, then his practice sound glows: he says it, you tap
+💥 **He said L!**, and it blows up. The word goes back together, he says it, and ⭐ Great blows the whole word up.
+
 ### 📋 Word check and the report for his parents
 Grown-ups → 📊 **Progress** → 📋 **Word check** is a short test with no practice first, to see his real progress (about once a week).
 He names 10 pictures for each sound you pick, and you mark each one: ✅ Right on his own, 🤝 Right with help, or ❌ Not yet.

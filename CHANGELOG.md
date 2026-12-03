@@ -3,6 +3,19 @@
 Every change to Super Sounds, newest first. The version number matches `VERSION` in [sw.js](sw.js),
 so you can tell which version an iPad is running.
 
+## v29 · 2026-12-02 · 💥 Word Smash (first version)
+- A new way to play his rounds, for children who love knocking things down. Turn it on in
+  Grown-ups → ⚙️ More settings → 💥 Word Smash.
+- Each word is a wall of blocks, one block per sound ("sh" and "ee" are one block each). He taps or swipes the wall
+  (or the 💥 Smash! button) and it breaks apart. The pieces land spaced out and light up one by one.
+- His practice sound glows orange. He says it, you tap **💥 He said L!**, and it blows up and turns gold.
+  🔁 Again lets him hear it again. After 2 tries it moves on, so he never gets stuck.
+- The pieces slide back together and the iPad says the word slowly. He says the whole word, you tap ⭐ Great,
+  and the whole word blows up. Then on to the next word.
+- ⭐ Great and 🔁 Again on the whole word count in Progress and the report, just like the usual cards. ✋ Break,
+  👋 All done and a grown-up on a video call all work too.
+- Practice time, sentences and word pairs still use the usual cards. In Quiet mode the booms are silent and nothing shakes.
+
 ## v28 · 2026-12-02 · Word check, school goal and a report for parents
 - New **📋 Word check** (Grown-ups → 📊 Progress): a short test with no practice first. He names 10 pictures for each
   sound you pick (or 20), taken from the start, middle and end of words and blends. You mark each one:
