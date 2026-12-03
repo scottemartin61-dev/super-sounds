@@ -63,6 +63,11 @@
     starClips: false,   // Star clips: video of his tries; the ⭐ Great ones are kept on this device
     starPrompt: "button", // how a star clip is used as the example: "button" (🎬 Watch me), "auto" (instead of the iPad voice), "off"
     callRing: false,    // 📹 let a grown-up with the call link ring this iPad while the app is open (off until a grown-up turns it on)
+    goalSounds: [],     // 🎯 sounds in the goal from his school plan (word checks are scored against it)
+    goalPct: 70,        // goal: right at least this % of the time…
+    goalRow: 2,         // …in this many word checks in a row
+    goalHelp: true,     // count "Right with help" as right
+    checkN: 10,         // words for each sound in a word check
   };
   // How loud (RMS) counts as a "big voice" for each meter setting.
   const VOICE_THRESHOLDS = { easy: 0.035, medium: 0.065, hard: 0.11 };
@@ -99,6 +104,13 @@
     oneOf("buildLevel", ["word", "want", "iwant", "please"]);
     oneOf("buildModel", ["first", "wait"]);
     oneOf("starPrompt", ["button", "auto", "off"]);
+    oneOf("goalPct", [50, 60, 70, 80, 90]);
+    oneOf("goalRow", [1, 2, 3]);
+    oneOf("checkN", [10, 20]);
+    d.settings.goalSounds = (Array.isArray(d.settings.goalSounds) ? d.settings.goalSounds : []).filter((k) => SOUNDS[k]);
+    d.settings.goalHelp = d.settings.goalHelp !== false;
+    d.checks = Array.isArray(d.checks) ? d.checks : [];   // 📋 word checks: [{d, sound, n, own, help, miss, pos, hard}]
+    d.daily = d.daily && typeof d.daily === "object" ? d.daily : {};   // "2026-12-02" -> { L: [tries, greats] }
     d.starClips = Array.isArray(d.starClips) ? d.starClips : [];   // [{id, sound, w, hl, pic, day, type}] (videos in IndexedDB)
     d.builds = Array.isArray(d.builds) ? d.builds : [];   // finished Build-it games
     d.tries = d.tries || {};         // "2026-11-17" -> tries (Great or Again taps) that day
@@ -1000,7 +1012,8 @@
     if (screen === "play" && name !== "play") { resetRecording(); stopSpeaking(); stopMirror(); stopStarCam(); }
     if (screen === "stars" && name !== "stars") closeStarView();
     if (screen === "grown" && name !== "grown") { stopGrownRecord(); stopSpeaking(); clearPendingPhoto(); }
-    if (name === "grown" && screen !== "grown") gPage = null;
+    if (screen === "check" && name !== "check") { stopSpeaking(); check = null; }
+    if (name === "grown" && screen !== "grown" && screen !== "report" && screen !== "check") gPage = null;
     if (name === "grown" && screen === "sounds") { screen = name; render(); scrollToId("g-tiles"); return; }
     if ((screen === "warm" || screen === "brk") && name !== screen) { if (session) session.tok++; stopSpeaking(); }
     if (screen === "build" && name !== "build") {
@@ -1022,9 +1035,10 @@
   function render() {
     if (screen === "grown") setTimeout(refreshTriesCount, 0);
     ({ home: renderHome, play: renderPlay, reward: renderReward, book: renderBook, grown: renderGrown, sounds: renderSounds,
-      spick: renderSessionPick, warm: renderWarm, brk: renderBreak, bpick: renderBuildPick, build: renderBuild, stars: renderStars })[screen]();
+      spick: renderSessionPick, warm: renderWarm, brk: renderBreak, bpick: renderBuildPick, build: renderBuild, stars: renderStars,
+      check: renderCheck, report: renderReport })[screen]();
     hideTip();
-    if (screen === "grown" || screen === "sounds") addTips(app);
+    if (screen === "grown" || screen === "sounds" || screen === "report") addTips(app);
     sendState();
   }
 
@@ -1293,6 +1307,10 @@
     }
     const dk = dayKey();
     data.tries[dk] = (data.tries[dk] || 0) + 1;
+    const dd = (data.daily[dk] = data.daily[dk] || {});
+    const ds = (dd[round.sound] = dd[round.sound] || [0, 0]);
+    ds[0]++;
+    if (great) ds[1]++;
     save();
     if (great && S().starClips && rec.videoP) {
       const p = rec.videoP;
@@ -3440,12 +3458,12 @@
     const top = s.session ? `<div class="r-strip">${s.session.blocks.map((t, i) =>
         `<span class="sstep ${i < s.session.bi ? "done" : i === s.session.bi ? "now" : ""}">${BLOCK_ICON[t]}</span>`).join("")}
         <span class="sstep">🎁</span><small>${esc(s.session.left || "")} · ${s.session.tries} tries · ⭐ ${s.session.greats}</small></div>` : "";
-    const idle = ["home", "book", "grown", "sounds", "stars"].includes(s.screen);
+    const idle = ["home", "book", "grown", "sounds", "stars", "check", "report"].includes(s.screen);
     const controls = `<div class="r-ipad">
         <span class="r-ipad-label">His iPad:</span>
         ${s.paused || idle ? "" : `<button class="pill" data-r="pause">⏸️ Pause</button>`}
         <button class="pill" data-r="quiet">${s.quiet ? "🔊 Turn off quiet mode" : "🤫 Turn on quiet mode"}</button>
-        ${s.screen === "home" || s.screen === "grown" || s.screen === "sounds" ? ""
+        ${["home", "grown", "sounds", "check", "report"].includes(s.screen) ? ""
           : `<button class="pill" data-r="home">${s.session ? "🏁 End Practice time" : "🏠 Go to his home screen"}</button>`}
       </div>`;
     let main = "";
@@ -3499,7 +3517,11 @@
       const chips = s.sounds.map((k) => `<button class="r-chip ${sess && remote.picks.includes(k) ? "on" : ""}" style="${soundVars(k)}"
           data-r="${sess ? "pick" : "go"}" data-k="${k}">${SOUNDS[k].cue} ${esc(SOUNDS[k].label)}</button>`).join("");
       const where = { book: "He's looking at his sticker book.", stars: "He's watching his star clips." }[s.screen] || "";
-      main = (main || "") + (s.screen === "grown" || s.screen === "sounds"
+      main = (main || "") + (s.screen === "check"
+        ? `<div class="r-card"><h2>📋 Word check on his iPad</h2>
+            <p>Someone with him is doing a word check: he names pictures and they mark each word.
+              Watch and listen. When it's done, you can start a game from here.</p></div>`
+        : s.screen === "grown" || s.screen === "sounds" || s.screen === "report"
         ? `<div class="r-card"><h2>⚙️ Grown-ups is open on his iPad</h2>
             <p>Someone with him is changing settings. When they tap ✅ to close Grown-ups, you can start a game from here.</p></div>`
         : !s.sounds.length
@@ -3572,7 +3594,7 @@
         <div class="mascot bob" aria-hidden="true">${th.mascot}</div>
         <h1>You did it${name ? ", " + esc(name) : ""}!</h1>
         ${sess ? `<p class="sub">You practised for ${sess.mins < 1 ? "a little while" : Math.round(sess.mins) + " minute" + (Math.round(sess.mins) === 1 ? "" : "s")}!</p>` : ""}
-        <p class="sub">${bld ? (bld.asks ? `You asked for ${bld.asks} thing${bld.asks === 1 ? "" : "s"}!` : "Great building!")
+        <p class="sub">${reward.check ? "Great talking!" : bld ? (bld.asks ? `You asked for ${bld.asks} thing${bld.asks === 1 ? "" : "s"}!` : "Great building!")
           : sess && !sess.tries ? "Great listening!" : sess ? `${sess.tries} tr${sess.tries === 1 ? "y" : "ies"} · ⭐ ${g}` : g ? `You got ${"⭐".repeat(Math.min(g, 10))}` : "Great practising!"}</p>
         <button class="gift" data-act="open" aria-label="Open your present">🎁<small>Tap to open!</small></button>
         <div class="opened hidden">
@@ -3583,7 +3605,7 @@
         </div>
         <div class="actions hidden">
           ${bld ? `<button class="pill main" data-act="b-open">🔧 Build again</button>`
-            : sess ? "" : `<button class="pill main" data-act="again-round">🔁 Play again</button>`}
+            : sess || reward.check ? "" : `<button class="pill main" data-act="again-round">🔁 Play again</button>`}
           <button class="pill" data-act="book">📖 Sticker book</button>
           <button class="pill" data-act="home">🏠 Home</button>
         </div>
@@ -3626,6 +3648,418 @@
         </header>
         <div class="book-grid">${slots}</div>
       </div>`;
+  }
+
+  // =================================================================
+  //  Word check: a short test with no practice first, to see real progress.
+  //  He names pictures, a grown-up marks each word, and the results stay on this iPad.
+  //  The results feed the Progress page and the printable report for his parents.
+  // =================================================================
+  const CHECK_SKIP = ["syllables", "sentences", "pairs", MY_LEVEL];
+  const checkLevels = (k) => SOUNDS[k].levels.filter((l) => !CHECK_SKIP.includes(l.id) && l.items.length);
+  const posName = (k, id) => { const l = findLevel(k, id); return l ? l.name.replace(/ of words$/, "") : id; };
+  const POS_PHRASE = { start: "at the start of words", middle: "in the middle of words", end: "at the end of words" };
+  const posPhrase = (k, id) => POS_PHRASE[id] || "in " + posName(k, id);
+  const pctOf = (a, n) => (n ? Math.round((100 * a) / n) : 0);
+  const fmtShort = (d) => new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const fmtLong = (d) => new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+  let check = null;      // the word check in progress
+  let ckPicks = null;    // sounds picked for the next word check
+
+  const goalSounds = () => S().goalSounds.filter((k) => SOUNDS[k]);
+  const checksOf = (k) => data.checks.filter((r) => r.sound === k);
+  const rightOf = (r) => r.own + (S().goalHelp ? r.help : 0);
+  const scorePct = (r) => pctOf(rightOf(r), r.n);
+  function goalStreak(k) {
+    const list = checksOf(k);
+    let n = 0;
+    for (let i = list.length - 1; i >= 0 && scorePct(list[i]) >= S().goalPct; i--) n++;
+    return n;
+  }
+  function ckPicked() {
+    if (!ckPicks) {
+      const g = goalSounds().filter((k) => checkLevels(k).length);
+      ckPicks = g.length ? g : Object.keys(SOUNDS).filter((k) => S().sounds[k].on && checkLevels(k).length).slice(0, 3);
+    }
+    return ckPicks;
+  }
+
+  // N words for one sound, taken in turn from each word level (start, middle, end, blends…).
+  function checkWords(k, n) {
+    const lists = shuffle(checkLevels(k)).map((l) => ({ id: l.id, items: shuffle(l.items) }));
+    const out = [], seen = new Set();
+    for (let i = 0; out.length < n && lists.some((l) => l.items.length); i = (i + 1) % lists.length) {
+      const it = lists[i].items.shift();
+      if (it && !seen.has(it.w.toLowerCase())) { seen.add(it.w.toLowerCase()); out.push({ sound: k, pos: lists[i].id, item: it }); }
+    }
+    return shuffle(out);
+  }
+
+  function startCheck() {
+    const sounds = ckPicked().filter((k) => SOUNDS[k] && checkLevels(k).length);
+    if (!sounds.length) { toast("Pick at least one sound to check."); return; }
+    const items = sounds.flatMap((k) => checkWords(k, S().checkN));
+    check = { sounds, items, idx: 0, marks: [], said: false, done: false };
+    show("check");
+    checkAsk();
+  }
+  function checkAsk() {
+    if (check && !check.done && S().autoSay) speak([{ text: "What's this?" }]);
+  }
+
+  function renderCheck() {
+    const c = check;
+    if (c.done) { app.innerHTML = checkDoneHTML(); return; }
+    const x = c.items[c.idx];
+    const s = SOUNDS[x.sound];
+    const same = c.items.filter((y) => y.sound === x.sound);
+    app.innerHTML = `
+      <div class="screen check" style="${soundVars(x.sound)}">
+        <header class="topbar">
+          <button class="icon-btn" data-act="ck-stop" aria-label="Stop the word check">✖</button>
+          <div class="ck-count">📋 Word check · ${s.cue} ${esc(s.label)} · ${same.indexOf(x) + 1} of ${same.length}</div>
+        </header>
+        <main class="card ck-card">
+          <div class="pic" aria-hidden="true">${picHTML(x.item)}</div>
+          <div class="word ${x.item.w.length > 12 ? "long" : ""}">${highlightItem(x.sound, x.item)}</div>
+          <p class="ck-ask">What's this?</p>
+        </main>
+        <section class="grown-row ck-row" aria-label="Grown-up buttons">
+          <span class="label">Grown-up: was his ${esc(s.label)} sound right?</span>
+          <div class="ck-btns">
+            <button class="judge ck-own" data-act="ck-mark" data-m="own">✅ Right on his own</button>
+            <button class="judge ck-help" data-act="ck-mark" data-m="help">🤝 Right with help</button>
+            <button class="judge ck-miss" data-act="ck-mark" data-m="miss">❌ Not yet</button>
+          </div>
+          <div class="ck-more">
+            <button class="pill" data-act="ck-say">🔊 Say the word for him</button>
+            <button class="judge skip" data-act="ck-mark" data-m="skip">Skip ➜</button>
+          </div>
+          <p class="note ck-note">${c.said
+            ? "You played the word for him, so if he gets it now, tap <b>Right with help</b>."
+            : "Let him try first. \"Help\" means you said the word, showed your mouth, or gave a hint."}</p>
+        </section>
+      </div>`;
+  }
+
+  function ckMark(m) {
+    const c = check;
+    if (!c || c.done) return;
+    const x = c.items[c.idx];
+    if (m !== "skip") { c.marks.push({ sound: x.sound, pos: x.pos, w: x.item.w, m }); chime("small"); }
+    stopSpeaking();
+    c.said = false;
+    c.idx++;
+    if (c.idx >= c.items.length) { finishCheck(); return; }
+    render();
+    checkAsk();
+  }
+
+  function finishCheck() {
+    const c = check;
+    c.done = true;
+    c.results = [];
+    for (const k of c.sounds) {
+      const ms = c.marks.filter((x) => x.sound === k);
+      if (!ms.length) continue;
+      const r = { d: Date.now(), sound: k, n: ms.length, own: 0, help: 0, miss: 0, pos: {}, hard: [] };
+      for (const x of ms) {
+        r[x.m]++;
+        const p = (r.pos[x.pos] = r.pos[x.pos] || [0, 0, 0]);   // [words, right on his own, right with help]
+        p[0]++;
+        if (x.m === "own") p[1]++;
+        if (x.m === "help") p[2]++;
+        if (x.m === "miss") r.hard.push(x.w);
+      }
+      data.checks.push(r);
+      c.results.push(r);
+    }
+    if (data.checks.length > 500) data.checks.splice(0, data.checks.length - 500);
+    save();
+    render();
+  }
+
+  function checkDoneHTML() {
+    const rows = check.results.map((r) => {
+      const s = SOUNDS[r.sound];
+      return `<li><b>${s.cue} ${esc(s.label)}:</b> ${rightOf(r)} of ${r.n} right (${scorePct(r)}%).
+        ${r.own} on his own, ${r.help} with help, ${r.miss} not yet.</li>`;
+    }).join("");
+    return `
+      <div class="screen check-done">
+        <section class="panel">
+          <h2>📋 Word check saved</h2>
+          ${rows ? `<ul>${rows}</ul>` : `<p>No words were marked, so nothing was saved.</p>`}
+          <p class="note">See all his checks in Grown-ups → 📊 Progress.</p>
+        </section>
+        <button class="pill main" data-act="ck-gift">🎁 Give him his present</button>
+      </div>`;
+  }
+
+  // A small bar chart: one bar per check, dark = right on his own, light = right with help, red dashes = goal.
+  // Colours are written into the SVG so the chart looks the same in the app, in print and in the sent file.
+  function checkChart(k, max = 10) {
+    const list = checksOf(k).slice(-max);
+    if (!list.length) return "";
+    const W = 340, H = 130, L = 36, top = 12, bottom = H - 20;
+    const step = (W - L - 6) / Math.max(list.length, 4), bw = Math.min(28, step - 8);
+    const y = (p) => bottom - (p / 100) * (bottom - top);
+    const grid = [0, 50, 100].map((p) => `<line x1="${L}" x2="${W}" y1="${y(p)}" y2="${y(p)}" stroke="#e3e3e3"/>
+      <text x="${L - 4}" y="${y(p) + 4}" font-size="10" fill="#777" text-anchor="end">${p}%</text>`).join("");
+    const bars = list.map((r, i) => {
+      const x = L + 4 + i * step + (step - bw) / 2;
+      const own = (100 * r.own) / r.n, help = (100 * r.help) / r.n;
+      return `<rect x="${x}" y="${y(own)}" width="${bw}" height="${y(0) - y(own)}" fill="#2f6fb0"/>` +
+        (help ? `<rect x="${x}" y="${y(own + help)}" width="${bw}" height="${y(own) - y(own + help)}" fill="#9cc3ea"/>` : "") +
+        `<text x="${x + bw / 2}" y="${H - 6}" font-size="10" fill="#555" text-anchor="middle">${esc(fmtShort(r.d))}</text>`;
+    }).join("");
+    const g = goalSounds().includes(k) ? S().goalPct : 0;
+    const goal = g ? `<line x1="${L}" x2="${W}" y1="${y(g)}" y2="${y(g)}" stroke="#d93b2b" stroke-width="2" stroke-dasharray="6 4"/>` : "";
+    return `<svg class="ck-chart" viewBox="0 0 ${W} ${H}" role="img"
+      aria-label="${esc(SOUNDS[k].label)} word checks: ${list.map((r) => scorePct(r) + "%").join(", ")}">${grid}${bars}${goal}</svg>`;
+  }
+  const CHART_KEY = `<p class="ck-key"><span style="color:#2f6fb0">■</span> right on his own
+    <span style="color:#9cc3ea">■</span> right with help <span style="color:#d93b2b">- - -</span> goal</p>`;
+
+  function goalLine(k) {
+    if (!goalSounds().includes(k)) return "";
+    const st = S(), n = goalStreak(k);
+    return n >= st.goalRow
+      ? `<p class="ck-status met">🎯 Goal met: ${n} check${n === 1 ? "" : "s"} in a row at ${st.goalPct}% or more.</p>`
+      : `<p class="ck-status">Goal: ${st.goalPct}% in ${st.goalRow} check${st.goalRow === 1 ? "" : "s"} in a row.
+          ${n ? `${n} so far.` : "Not yet."}</p>`;
+  }
+
+  // ---------- Grown-ups → 📊 Progress ----------
+  function grownProgressHTML() {
+    const st = S();
+    const picks = ckPicked();
+    const chips = Object.keys(SOUNDS)
+      .filter((k) => checkLevels(k).length && (st.sounds[k].on || goalSounds().includes(k) || picks.includes(k)))
+      .map((k) => `<button class="ck-chip ${picks.includes(k) ? "on" : ""}" style="${soundVars(k)}" data-act="ck-pick" data-sound="${k}"
+          aria-pressed="${picks.includes(k)}">${SOUNDS[k].cue} ${esc(SOUNDS[k].label)}</button>`).join("");
+    const tracked = Object.keys(SOUNDS).filter((k) => checksOf(k).length);
+    const cards = tracked.map((k) => {
+      const list = checksOf(k), last = list[list.length - 1], s = SOUNDS[k];
+      return `<div class="ck-sound" style="${soundVars(k)}">
+          <h3>${s.cue} ${esc(s.label)}</h3>
+          <p><b>Last check (${esc(fmtShort(last.d))}):</b> ${rightOf(last)} of ${last.n} right (${scorePct(last)}%).
+            ${last.own} on his own, ${last.help} with help.</p>
+          ${goalLine(k)}
+          ${checkChart(k)}
+        </div>`;
+    }).join("");
+    return `
+        <section class="panel">
+          <h2>📋 Word check</h2>
+          <p>A short test with no practice first. He names ${st.checkN} pictures for each sound you pick, and you mark each one.
+            Do one about once a week, before practice, to see his real progress.</p>
+          <div class="ck-chips">${chips || `<span class="note">Turn on a sound in Sounds &amp; levels first.</span>`}</div>
+          <button class="pill main" data-act="ck-start">▶️ Start word check</button>
+        </section>
+
+        ${tracked.length ? `<section class="panel">
+          <h2>📈 Word check results</h2>
+          ${CHART_KEY}
+          ${cards}
+        </section>` : ""}
+
+        <section class="panel">
+          <h2>📄 Report for his parents</h2>
+          <p>One page with his word checks, his goal and his practice, plus things to ask his school team.
+            Print it, save it as a PDF, or send it as a file.</p>
+          <button class="pill main" data-act="report-open">📄 Make the report</button>
+        </section>
+
+        ${fold("goal", "🎯 Goal from his school plan", goalFoldHTML())}
+
+        <section class="panel">
+          <h2>🗣️ Practice</h2>
+          ${statsHTML()}
+        </section>`;
+  }
+
+  function goalFoldHTML() {
+    const st = S();
+    const opts = Object.keys(SOUNDS)
+      .filter((k) => checkLevels(k).length && (st.sounds[k].on || st.goalSounds.includes(k)))
+      .map((k) => `<label class="toggle"><input type="checkbox" data-set="goal-sound" data-sound="${k}"
+          ${st.goalSounds.includes(k) ? "checked" : ""}><span>${SOUNDS[k].cue} ${esc(SOUNDS[k].label)}</span></label>`).join("");
+    return `
+          <p>Copy the goal from his school plan, so his word checks show when he has reached it. This stays on this iPad.</p>
+          <div class="field">Sounds in the goal
+            <div class="ck-goal-sounds">${opts || `<span class="note">Turn on a sound in Sounds &amp; levels first.</span>`}</div></div>
+          <div class="field">Right at least
+            ${radioGroup("goalPct", [50, 60, 70, 80, 90].map((p) => [p, p + "% of the time"]), st.goalPct)}</div>
+          <div class="field">For this many word checks in a row
+            ${radioGroup("goalRow", [[1, "1 check"], [2, "2 checks"], [3, "3 checks"]], st.goalRow)}</div>
+          <label class="toggle"><input type="checkbox" data-set="goalHelp" ${st.goalHelp ? "checked" : ""}>
+            <span>Count "Right with help" as right (most school goals allow a few hints)</span></label>
+          <div class="field">Words for each sound in a word check
+            ${radioGroup("checkN", [[10, "10 words"], [20, "20 words"]], st.checkN)}</div>`;
+  }
+
+  // ---------- 📄 Report for his parents ----------
+  const REPORT_CSS = `
+.rp { max-width: 780px; margin: 0 auto; background: #fff; color: #222; padding: 22px 26px; border-radius: 16px;
+  font: 15px/1.45 -apple-system, "Segoe UI", system-ui, sans-serif; -webkit-user-select: text; user-select: text; }
+.rp h1 { font-size: 24px; margin: 0 0 4px; }
+.rp h2 { font-size: 19px; margin: 20px 0 6px; padding-bottom: 3px; border-bottom: 2px solid #eee; }
+.rp h3 { font-size: 15px; margin: 12px 0 4px; }
+.rp p, .rp ul { margin: 6px 0; }
+.rp li { margin: 3px 0; }
+.rp .rp-meta { color: #666; }
+.rp table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 6px 0; }
+.rp th, .rp td { border: 1px solid #ddd; padding: 4px 8px; text-align: left; }
+.rp th { background: #f5f5f5; }
+.rp tr { break-inside: avoid; }
+.rp .ck-chart { width: 100%; max-width: 520px; height: auto; display: block; margin: 6px 0; }
+.rp .ck-key { font-size: 13px; color: #555; }
+.rp .ck-status { font-weight: 700; }
+.rp .ck-status.met { color: #1d6b35; }
+.rp .rp-foot { color: #777; font-size: 12px; margin-top: 20px; }`;
+
+  function reportHTML() {
+    const st = S(), name = st.name.trim();
+    const tracked = Object.keys(SOUNDS).filter((k) => checksOf(k).length);
+    const all = data.checks.filter((r) => SOUNDS[r.sound]);
+    const range = all.length ? ` Word checks from ${fmtLong(all[0].d)} to ${fmtLong(all[all.length - 1].d)}.` : "";
+    const gs = goalSounds();
+    const goalTxt = gs.length
+      ? `${gs.map((k) => SOUNDS[k].label).join(", ")}: right at least ${st.goalPct}% of the time${st.goalHelp ? " (counting right with help)" : " on his own"},
+         in ${st.goalRow} word check${st.goalRow === 1 ? "" : "s"} in a row.`
+      : "";
+
+    const soundSec = (k) => {
+      const s = SOUNDS[k], list = checksOf(k), first = list[0], last = list[list.length - 1];
+      const recent = list.slice(-3), pos = {};
+      recent.forEach((r) => Object.entries(r.pos).forEach(([p, a]) => {
+        const q = (pos[p] = pos[p] || [0, 0, 0]); q[0] += a[0]; q[1] += a[1]; q[2] += a[2];
+      }));
+      const posRows = Object.entries(pos).map(([p, a]) =>
+        `<tr><td>${esc(posName(k, p))}</td><td>${a[0]}</td><td>${pctOf(a[1], a[0])}%</td><td>${pctOf(a[1] + a[2], a[0])}%</td></tr>`).join("");
+      const hard = [...new Set(recent.flatMap((r) => r.hard))].slice(0, 15);
+      const rows = list.slice(-12).map((r) => `<tr><td>${esc(fmtShort(r.d))}</td><td>${r.n}</td><td>${r.own}</td><td>${r.help}</td>
+        <td>${r.miss}</td><td><b>${scorePct(r)}%</b></td></tr>`).join("");
+      return `
+        <h2>${s.cue} ${esc(s.label)} sound</h2>
+        <p><b>Latest word check (${esc(fmtLong(last.d))}):</b> ${scorePct(last)}% right. ${last.own} of ${last.n} words right on his own,
+          ${last.help} right with help.${list.length > 1 ? ` First word check (${esc(fmtLong(first.d))}): ${scorePct(first)}%.` : ""}</p>
+        ${goalLine(k)}
+        ${CHART_KEY}
+        ${checkChart(k, 12)}
+        <table><thead><tr><th>Date</th><th>Words</th><th>Right on his own</th><th>Right with help</th><th>Not yet</th><th>Score</th></tr></thead>
+          <tbody>${rows}</tbody></table>
+        ${posRows ? `<h3>By place in the word (last ${recent.length} word check${recent.length === 1 ? "" : "s"})</h3>
+          <table><thead><tr><th>Where</th><th>Words</th><th>Right on his own</th><th>Right in total</th></tr></thead>
+          <tbody>${posRows}</tbody></table>` : ""}
+        ${hard.length ? `<p><b>Words still hard:</b> ${hard.map(esc).join(", ")}</p>` : ""}`;
+    };
+
+    // Practice at home, week by week (last 4 weeks).
+    const weeks = [];
+    let pDays = 0;
+    for (let w = 3; w >= 0; w--) {
+      let days = 0, tries = 0, t2 = 0, g2 = 0;
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - (w * 7 + i));
+        const dk = dayKey(d), t = data.tries[dk] || 0;
+        if (t || data.days[dk]) days++;
+        tries += t;
+        Object.values(data.daily[dk] || {}).forEach(([a, b]) => { t2 += a; g2 += b; });
+      }
+      const from = new Date();
+      from.setDate(from.getDate() - (w * 7 + 6));
+      pDays += days;
+      weeks.push(`<tr><td>${esc(fmtShort(from))}</td><td>${days} of 7</td><td>${tries}</td><td>${t2 ? pctOf(g2, t2) + "%" : "–"}</td></tr>`);
+    }
+    const since = Date.now() - 28 * 864e5;
+    const sess = data.sessions.filter((x) => x.d >= since);
+    const mins = Math.round(sess.reduce((a, x) => a + (x.mins || 0), 0));
+
+    // Things to talk about with his team.
+    const points = [];
+    for (const k of tracked) {
+      const s = SOUNDS[k].label, list = checksOf(k), first = list[0], last = list[list.length - 1];
+      const n = goalStreak(k);
+      if (gs.includes(k) && n >= st.goalRow) points.push(`${s} has met the goal (${st.goalPct}% or more in ${n} word checks in a row). Ask whether he is ready for the next step on ${s}, such as short phrases and sentences.`);
+      if (list.length >= 2 && dayKey(new Date(first.d)) !== dayKey(new Date(last.d)) && scorePct(last) - scorePct(first) >= 20) points.push(`${s} went from ${scorePct(first)}% to ${scorePct(last)}% between ${fmtLong(first.d)} and ${fmtLong(last.d)}.`);
+      const tot = last.own + last.help;
+      if (tot >= 3 && last.help / tot >= 0.4) points.push(`Many of his right ${s} words needed help. Ask how the school is cutting back help, so home can do the same.`);
+      const ps = Object.entries(last.pos).filter(([, a]) => a[0] >= 2).map(([p, a]) => [p, pctOf(a[1] + a[2], a[0])]);
+      if (ps.length >= 2) {
+        ps.sort((a, b) => a[1] - b[1]);
+        if (ps[ps.length - 1][1] - ps[0][1] >= 30) points.push(`${s} is hardest ${posPhrase(k, ps[0][0])} (${ps[0][1]}% right in the last word check). Ask whether to practise that more.`);
+      }
+      const age = Math.floor((Date.now() - last.d) / 864e5);
+      if (age >= 14) points.push(`The last ${s} word check was ${age} days ago. Do a new one before the meeting.`);
+    }
+    if (tracked.length) points.push("Ask for his school scores on the same sounds, so home and school numbers can be compared.");
+
+    return `
+      <article class="rp">
+        <h1>Speech practice at home${name ? ": " + esc(name) : ""}</h1>
+        <p class="rp-meta">Report made ${esc(fmtLong(new Date()))}.${esc(range)}</p>
+        ${goalTxt ? `<p><b>Goal (from his school plan):</b> ${esc(goalTxt)}</p>` : ""}
+
+        <h2>How these numbers were collected</h2>
+        <ul>
+          <li><b>Word checks:</b> ${st.checkN} words for each sound, picked at random from his practice lists
+            (start, middle and end of words, and blends where there are some). No practice right before.
+            He names each picture, and a family member marks the sound: right on his own, right with help
+            (the grown-up said the word, showed their mouth, or gave a hint), or not yet.</li>
+          <li><b>Score:</b> ${st.goalHelp ? "right on his own plus right with help" : "right on his own only"}, out of all words marked.</li>
+          <li><b>Practice:</b> everyday practice in the app. He hears each word first, so practice scores run higher than word checks.</li>
+        </ul>
+
+        ${tracked.length ? tracked.map(soundSec).join("") : `<p>No word checks yet. Do a word check (Grown-ups → 📊 Progress) and this report will show his scores.</p>`}
+
+        <h2>Practice at home (last 4 weeks)</h2>
+        <p>He practised on <b>${pDays} of the last 28 days</b>${sess.length ? `, including ${sess.length} Practice time${sess.length === 1 ? "" : "s"} (${mins} minutes in all)` : ""}.</p>
+        <table><thead><tr><th>Week from</th><th>Days practised</th><th>Tries</th><th>⭐ Great in practice</th></tr></thead>
+          <tbody>${weeks.join("")}</tbody></table>
+
+        ${points.length ? `<h2>Things to talk about with his team</h2><ul>${points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
+
+        <p class="rp-foot">Made with Super Sounds, a home practice app. These are home practice numbers marked by family members,
+          not a speech therapy assessment.</p>
+      </article>`;
+  }
+
+  function renderReport() {
+    app.innerHTML = `
+      <div class="screen report">
+        <style>${REPORT_CSS}</style>
+        <header class="book-head no-print">
+          <button class="icon-btn" data-act="report-back" aria-label="Back to Progress">⬅️</button>
+          <h1>📄 Report</h1>
+        </header>
+        <div class="rp-btns no-print">
+          <button class="pill main" data-act="report-print">🖨️ Print or save as PDF</button>
+          <button class="pill" data-act="report-share">📤 Send as a file</button>
+        </div>
+        ${reportHTML()}
+      </div>`;
+  }
+
+  async function shareReport() {
+    const art = app.querySelector(".rp");
+    if (!art) return;
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Speech practice report</title>
+<style>body{margin:0;background:#f4f4f4}${REPORT_CSS}</style></head><body>${art.outerHTML}</body></html>`;
+    const file = new File([html], `speech-practice-report-${dayKey()}.html`, { type: "text/html" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: "Speech practice report" }); } catch (e) {}
+      return;
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
   }
 
   // ---------- Grown-ups ----------
@@ -3868,7 +4302,12 @@
     "gpage:": "Goes back to the main Grown-ups page.",
     "gpage:words": "Add words from his own life (names, pets, toys) with a picture. They're mixed into his practice.",
     "gpage:voice": "Record yourself saying his practice words. He'll hear your voice instead of the iPad voice.",
-    "gpage:progress": "Shows how he's doing: tries, ⭐ Greats, tricky words and practice days.",
+    "gpage:progress": "Word checks, his goal from school, practice days and tricky words. Make a report for his parents here.",
+    "ck-start": "Starts a short test with no practice first. He names each picture and you mark his sound. The results are saved here.",
+    "report-open": "Makes a one-page report of his word checks and practice, to print or send to his parents.",
+    "report-back": "Goes back to the Progress page.",
+    "report-print": "Opens the print screen. To get a PDF, choose Save to Files or Save as PDF there.",
+    "report-share": "Saves the report as a file you can send by message or email. It opens in any web browser.",
     "gpage:more": "All the other settings: his name, Practice time, Build-it, the robot, sounds, video clips, reports and privacy.",
     "sounds-menu": "Choose which sounds show on his home screen, and how hard each one is.",
     "grown-back": "Goes back to Grown-ups.",
@@ -3884,7 +4323,7 @@
     "stars-delete": "Deletes all his star clips from this iPad. This can't be undone.",
     "tries-export": "Makes one .zip file of his saved tries, to send to your computer for the voice report.",
     "tries-delete": "Deletes all his saved tries from this iPad. This can't be undone.",
-    "reset-progress": "Clears his tries, ⭐ Greats and stars. His stickers stay.",
+    "reset-progress": "Clears his tries, ⭐ Greats and stars. His stickers and word checks stay.",
     "reset-stickers": "Empties his sticker book so he can collect them all again.",
     "reset-voices": "Deletes every word you've recorded. He'll hear the iPad voice again.",
   };
@@ -3946,7 +4385,7 @@
     const pages = {
       words: grownWordsHTML,
       voice: grownVoiceHTML,
-      progress: () => `<section class="panel">${statsHTML()}</section>`,
+      progress: grownProgressHTML,
       more: grownMoreHTML,
     };
     if (gPage && !pages[gPage]) gPage = null;
@@ -4228,6 +4667,15 @@
         break;
       }
       case "sessionBtn": st.sessionBtn = el.checked; break;
+      case "goalPct": case "goalRow": case "checkN": st[key] = Number(el.value); save(); rerenderGrown(); return;
+      case "goalHelp": st.goalHelp = el.checked; save(); rerenderGrown(); return;
+      case "goal-sound": {
+        const k = el.dataset.sound;
+        st.goalSounds = st.goalSounds.filter((x) => x !== k);
+        if (el.checked) st.goalSounds.push(k);
+        ckPicks = null;
+        save(); rerenderGrown(); return;
+      }
       case "sound-on":
         st.sounds[el.dataset.sound].on = el.checked;
         if (screen === "sounds") { save(); const y = window.scrollY; render(); window.scrollTo(0, y); return; }
@@ -4320,6 +4768,36 @@
     "brk-open": () => openBreakGift(),
     "brk-go": () => { if (session && screen === "brk") nextBlock(); },
     "grown-back": () => show("grown"),
+    "ck-pick": (b) => {
+      const k = b.dataset.sound, p = ckPicked();
+      ckPicks = p.includes(k) ? p.filter((x) => x !== k) : p.concat(k);
+      rerenderGrown();
+    },
+    "ck-start": () => startCheck(),
+    "ck-mark": (b) => ckMark(b.dataset.m),
+    "ck-say": () => {
+      if (!check || check.done) return;
+      const x = check.items[check.idx];
+      check.said = true;
+      const n = app.querySelector(".ck-note");
+      if (n) n.innerHTML = "You played the word for him, so if he gets it now, tap <b>Right with help</b>.";
+      speak([{ text: x.item.w, say: x.item.say }]);
+    },
+    "ck-stop": () => {
+      if (!check || (check.marks.length && !confirm("Stop the word check? Nothing from it will be saved."))) return;
+      show("grown");
+    },
+    "ck-gift": () => {
+      reward = giveSticker();
+      reward.check = true;
+      save();
+      show("reward");
+      chime("big");
+    },
+    "report-open": () => show("report"),
+    "report-back": () => show("grown"),
+    "report-print": () => { try { window.print(); } catch (e) { toast("Printing isn't available here. Try 📤 Send as a file."); } },
+    "report-share": () => shareReport(),
     gpage: (b) => {
       stopGrownRecord(); stopSpeaking(); clearPendingPhoto();
       gPage = b.dataset.p || null;
@@ -4347,8 +4825,8 @@
       b.classList.add("wiggle");
     },
     "reset-progress": () => {
-      if (confirm("Reset all progress and stars? Stickers are kept.")) {
-        data.stats = {}; data.days = {}; data.stars = 0; save(); render(); toast("Progress reset.");
+      if (confirm("Reset all progress and stars? Stickers and word checks are kept.")) {
+        data.stats = {}; data.days = {}; data.daily = {}; data.stars = 0; save(); render(); toast("Progress reset.");
       }
     },
     "mw-add": () => addMyWord(),

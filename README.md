@@ -39,6 +39,12 @@ Tap ⏸️ to pause or finish early (he still gets the present). Choose 5, 10 or
 When the time for a block is up, he gets a warning first: a couple more words, "Two more, then break time!", with dots (● ● 🎈) in the top bar.
 During Practice time the grown-up row counts his tries, with an optional goal. Each session is listed in Grown-ups → Progress.
 
+### 📋 Word check and the report for his parents
+Grown-ups → 📊 **Progress** → 📋 **Word check** is a short test with no practice first, to see his real progress (about once a week).
+He names 10 pictures for each sound you pick, and you mark each one: ✅ Right on his own, 🤝 Right with help, or ❌ Not yet.
+Under 🎯 **Goal from his school plan**, copy his goal (for example, right 70% of the time in 2 checks in a row); the results say when it's met.
+📄 **Make the report** builds one page with his checks, practice and things to ask his school team, to print, save as a PDF or send as a file.
+
 ### 🔧 Build-it
 A game for asking. Tap 🔧 **Build** on the home screen. He picks something to build (robot, rocket, train, fire truck, bathroom or cake),
 taps a part he wants, and gets it by asking for it: the grown-up taps ✅ **He asked!**. The iPad says it back ("Here's the wheel!").

@@ -3,6 +3,20 @@
 Every change to Super Sounds, newest first. The version number matches `VERSION` in [sw.js](sw.js),
 so you can tell which version an iPad is running.
 
+## v28 · 2026-12-02 · Word check, school goal and a report for parents
+- New **📋 Word check** (Grown-ups → 📊 Progress): a short test with no practice first. He names 10 pictures for each
+  sound you pick (or 20), taken from the start, middle and end of words and blends. You mark each one:
+  ✅ Right on his own, 🤝 Right with help, or ❌ Not yet. 🔊 Say the word for him is there if he needs it.
+  He gets a present at the end, whatever the score.
+- **📈 Word check results** on the Progress page: a bar chart for each sound (dark = on his own, light = with help).
+- **🎯 Goal from his school plan:** pick the sounds, how often he should be right (e.g. 70%), for how many checks in a row,
+  and whether "right with help" counts. The results say when the goal is met.
+- **📄 Report for his parents:** one page with his word checks, scores by place in the word, words still hard,
+  practice in the last 4 weeks, and things to ask his school team. 🖨️ Print or save as PDF, or 📤 Send as a file.
+- Practice tries are now also counted per sound per day, for the report.
+- On a video call, the other grown-up sees "Word check on his iPad" while a check is running.
+- Everything stays on the iPad. Clearing progress keeps word checks.
+
 ## v27 · 2026-12-01 · ⓘ tips on Grown-ups buttons
 - Buttons in Grown-ups have a small ⓘ in their top-right corner. Tap it to see a short note on what the button does
   (for example, "Turns on this iPad's camera and shows a link and QR code…"). Tapping the button itself works as before.

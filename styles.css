@@ -1262,3 +1262,38 @@ body.r-muted-on { padding-top: 64px; }
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
 }
 .tip-bubble.show { display: block; }
+
+/* ---------------- v28: word check, goal and report ---------------- */
+.check .topbar { gap: 14px; }
+.ck-count { flex: 1; font-size: 20px; font-weight: 800; }
+.ck-card { min-height: 240px; }
+.ck-ask { font-size: 22px; font-weight: 700; color: var(--muted); }
+.ck-row { flex-direction: column; align-items: stretch; }
+.ck-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.ck-btns .judge { flex: 1 1 180px; font-size: 20px; }
+.judge.ck-own { background: #bfe8c6; }
+.judge.ck-help { background: #d6e8fb; }
+.judge.ck-miss { background: var(--again); }
+.ck-more { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ck-note { margin: 0; color: var(--muted); font-size: 15px; }
+.check-done { justify-content: center; max-width: 640px; }
+.check-done .pill.main { align-self: center; font-size: 22px; padding: 16px 28px; }
+.ck-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ck-chip { padding: 8px 14px; border-radius: 99px; background: var(--card); border: 3px solid var(--c); font-weight: 800; font-size: 18px; }
+.ck-chip.on { background: var(--c); border-color: var(--d); }
+.ck-sound { border-top: 2px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.ck-sound h3 { margin: 0; font-size: 20px; }
+.ck-chart { width: 100%; max-width: 480px; height: auto; display: block; }
+.ck-key { font-size: 14px; color: var(--muted); }
+.ck-status { font-weight: 800; }
+.ck-status.met { color: #1d6b35; }
+.ck-goal-sounds { display: flex; flex-wrap: wrap; gap: 10px 22px; }
+.report { max-width: 900px; }
+.rp-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+@media print {
+  body * { visibility: hidden; }
+  .rp, .rp * { visibility: visible; }
+  .rp { position: absolute; left: 0; top: 0; width: 100%; max-width: none; padding: 0; border-radius: 0; }
+  html, body { background: #fff; }
+}
+@media (max-width: 500px) { .ck-count { font-size: 17px; } }
