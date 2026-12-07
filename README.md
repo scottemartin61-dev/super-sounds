@@ -62,6 +62,16 @@ A friendly robot sits in the corner of the word card. Every word charges its cor
 or every 5 words in Practice time) he picks what it does: 💥 Pop (its parts spring off and snap back), 🚀 Fly or 💃 Dance.
 Grown-ups → ⚙️ More settings → 🤖 Robot buddy turns it off or removes Pop, and counts what he picks.
 
+### 🤖 Robot control panel
+A game of big picture buttons that make a robot move. Turn it on in Grown-ups → ⚙️ More settings → 🤖 Robot control panel,
+then tap 🤖 **Robot** on the home screen. There's a tab for each sound that's on (L, L-blends, SH, V, G, Endings, and Phrases
+if you turn them on), with 8 buttons each. He taps a button, the robot says the word, he says it, and the grown-up taps
+⭐ **Great**: the robot does it straight away (jumps, rolls, flies, turns yellow…). 🔁 **Again** makes the robot help (the word
+slowly, then the sound on its own); after 3 tries it moves anyway. A battery fills with each word; with 3 left the robot
+says "3 more!", and at the end he picks a big finish, the robot goes to sleep, and he gets a sticker. You can choose 10, 20
+or 30 words, and whether the robot says the word first or waits 3 seconds before saying it. Progress shows robot words on
+their own, apart from word checks.
+
 ### Break, All done and Quiet mode
 The card has two picture buttons for him: ✋ **Break** and 👋 **All done**. Either one pauses the game, says "Okay!", and lets
 the grown-up choose Keep going or Finish now (finishing still earns the present). Honouring them teaches him that asking works.

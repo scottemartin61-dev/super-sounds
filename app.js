@@ -69,6 +69,12 @@
     goalHelp: true,     // count "Right with help" as right
     checkN: 10,         // words for each sound in a word check
     smash: false,       // 💥 play his rounds as Word Smash
+    rpBtn: false,       // 🤖 show the Robot control panel button on his home screen (off until a grown-up turns it on)
+    rpN: 20,            // Robot: moves in each game (10 / 20 / 30)
+    rpModel: "first",   // Robot: say the word first ("first") or wait 3 seconds, then say it ("wait"). It always says it.
+    rpPhrases: false,   // Robot: show the Phrases tab
+    rpRest: true,       // Robot: a button rests after 3 goes, so he tries more words
+    rpTab: "",          // Robot: the tab he was on last time
   };
   // How loud (RMS) counts as a "big voice" for each meter setting.
   const VOICE_THRESHOLDS = { easy: 0.035, medium: 0.065, hard: 0.11 };
@@ -108,6 +114,9 @@
     oneOf("goalPct", [50, 60, 70, 80, 90]);
     oneOf("goalRow", [1, 2, 3]);
     oneOf("checkN", [10, 20]);
+    oneOf("rpN", [10, 20, 30]);
+    oneOf("rpModel", ["first", "wait"]);
+    if (typeof d.settings.rpTab !== "string") d.settings.rpTab = "";
     d.settings.goalSounds = (Array.isArray(d.settings.goalSounds) ? d.settings.goalSounds : []).filter((k) => SOUNDS[k]);
     d.settings.goalHelp = d.settings.goalHelp !== false;
     d.checks = Array.isArray(d.checks) ? d.checks : [];   // 📋 word checks: [{d, sound, n, own, help, miss, pos, hard}]
@@ -116,6 +125,10 @@
     d.builds = Array.isArray(d.builds) ? d.builds : [];   // finished Build-it games
     d.tries = d.tries || {};         // "2026-11-17" -> tries (Great or Again taps) that day
     d.robotPicks = d.robotPicks && typeof d.robotPicks === "object" ? d.robotPicks : {};   // { pop: n, fly: n, dance: n }
+    // 🤖 Robot control panel: one line per word [{d, w, k, pos, m: own|help|miss, c: cues, mf: robot said it first}]
+    d.robotTries = (Array.isArray(d.robotTries) ? d.robotTries : [])
+      .filter((t) => t && typeof t.d === "number" && typeof t.w === "string" && ["own", "help", "miss"].includes(t.m)).slice(-2000);
+    d.robotGames = Array.isArray(d.robotGames) ? d.robotGames : [];   // finished Robot games
     return d;
   }
 
@@ -1018,6 +1031,11 @@
     if (name === "grown" && screen !== "grown" && screen !== "report" && screen !== "check") gPage = null;
     if (name === "grown" && screen === "sounds") { screen = name; render(); scrollToId("g-tiles"); return; }
     if ((screen === "warm" || screen === "brk") && name !== screen) { if (session) session.tok++; stopSpeaking(); }
+    if (screen === "robot" && name !== "robot") {
+      if (rp) { clearTimeout(rp.timer); rp.tok++; }
+      rp = null;
+      stopSpeaking();
+    }
     if (screen === "build" && name !== "build") {
       stopBuildRec(true);
       if (build) { clearTimeout(build.timer); build.tok++; }
@@ -1038,7 +1056,7 @@
     if (screen === "grown") setTimeout(refreshTriesCount, 0);
     ({ home: renderHome, play: renderPlay, reward: renderReward, book: renderBook, grown: renderGrown, sounds: renderSounds,
       spick: renderSessionPick, warm: renderWarm, brk: renderBreak, bpick: renderBuildPick, build: renderBuild, stars: renderStars,
-      check: renderCheck, report: renderReport, smash: renderSmash })[screen]();
+      check: renderCheck, report: renderReport, smash: renderSmash, robot: renderRobot })[screen]();
     hideTip();
     if (screen === "grown" || screen === "sounds" || screen === "report") addTips(app);
     sendState();
@@ -1076,6 +1094,7 @@
         <footer class="home-bottom">
           <button class="pill" data-act="book">📖<span class="wide-only"> Sticker</span> book</button>
           ${S().buildBtn ? `<button class="pill" data-act="b-open" aria-label="Build-it game">🔧 Build</button>` : ""}
+          ${S().rpBtn ? `<button class="pill" data-act="rp-open" aria-label="Robot game">🤖 Robot</button>` : ""}
           ${S().sessionBtn && on.length ? `<button class="pill main session-btn" data-act="s-open"
             aria-label="Practice time, ${sessionMins()} minutes">⏱️ ${sessionMins()} min<span class="wide-only"> practice</span></button>` : ""}
           <button class="pill hold" data-hold="grown" aria-label="Grown-ups: press and hold for 2 seconds">
@@ -1498,6 +1517,13 @@
     else if (kind === "fly") tone(140, 1100, 0, 1.1, "triangle", 0.12);
     else if (kind === "dance") [523, 659, 784, 659, 523, 659, 784].forEach((f, i) => tone(f, f * 1.01, i * 0.3, 0.16, "square", 0.04));
     else if (kind === "charge") tone(220, 880, 0, 0.5, "triangle", 0.12);
+    else if (kind === "up") tone(300, 900, 0, 0.4, "sine", 0.12);
+    else if (kind === "down") tone(700, 180, 0, 0.45, "sine", 0.12);
+    else if (kind === "spin") [0, 0.14, 0.28, 0.42].forEach((t) => tone(400, 800, t, 0.12, "triangle", 0.08));
+    else if (kind === "beep") [0, 0.22].forEach((t) => tone(880, 890, t, 0.12, "square", 0.04));
+    else if (kind === "boing") tone(200, 520, 0, 0.28, "sine", 0.14);
+    else if (kind === "ting") { tone(1320, 1330, 0, 0.5, "sine", 0.07); tone(1760, 1770, 0.12, 0.5, "sine", 0.05); }
+    else if (kind === "hum") tone(150, 260, 0, 0.7, "triangle", 0.1);
   }
 
   // Each finished word (⭐, three tries, or skipped) charges one segment of the core.
@@ -2106,7 +2132,8 @@
   // The cover over the screen when it's paused. pauseKind: "pause" (grown-up ⏸️), "break" (his ✋) or "done" (his 👋).
   let pauseKind = "pause";
   const roundPaused = () => !!(round && !round.session && round.paused);
-  const anyPaused = () => !!(session && session.paused) || roundPaused() || !!(screen === "build" && build && build.paused);
+  const anyPaused = () => !!(session && session.paused) || roundPaused() || !!(screen === "build" && build && build.paused)
+    || !!(screen === "robot" && rp && rp.paused);
 
   function quietBtnHTML() {
     return `<button class="pill" data-act="quiet" aria-pressed="${!!S().quiet}">${S().quiet ? "🔊 Turn off quiet mode" : "🤫 Turn on quiet mode"}</button>`;
@@ -2166,6 +2193,12 @@
       stopBuildRec(true);
       stopSpeaking();
       showPauseCover();
+    } else if (screen === "robot" && rp && !rp.end) {
+      rp.paused = true;
+      rp.tok++;
+      clearTimeout(rp.timer);
+      stopSpeaking();
+      showPauseCover();
     } else return;
     // Let him know he was heard.
     if (kind === "break") say("Okay, break time.");
@@ -2185,6 +2218,15 @@
       if (build.sel >= 0) modelPart();
       return;
     }
+    if (screen === "robot" && rp && rp.paused) {
+      rp.paused = false;
+      stopSpeaking();
+      const c = document.getElementById("pause-cover");
+      if (c) c.classList.add("hidden");
+      sendState();
+      if (rp.resumeNext) { rp.resumeNext = false; rpAfter(); }
+      return;
+    }
     if (!roundPaused()) return;
     round.paused = false;
     stopSpeaking();
@@ -2200,6 +2242,7 @@
     stopSpeaking();
     if (session) { finishSessionNow(); return; }
     if (build && screen === "build") { build.paused = false; finishBuild(); return; }
+    if (rp && screen === "robot") { rp.paused = false; finishRobot(); return; }
     if (round && (screen === "play" || screen === "smash")) { round.paused = false; finishRound(); }
   }
 
@@ -2579,6 +2622,375 @@
     if (screen !== "build") return;
     render();
     app.querySelector(".screen").style.animation = "none";   // no fade on each tap
+  }
+
+  // =================================================================
+  //  🤖 Robot control panel: big picture buttons in tabs, one tab per sound. He taps a button, the robot says the word
+  //  (straight away or after 3 seconds), and when a grown-up taps ⭐ Great the robot does it straight away. 🔁 Again makes the robot
+  //  help (the word slowly, then the sound on its own); after 3 tries it moves anyway, so he's never stuck.
+  //  The game ends by count: the battery fills, "3 more!", a big finish, the robot goes to sleep, then his sticker.
+  //  Its tries are kept in their own list (data.robotTries), apart from word checks.
+  // =================================================================
+  // Each button: [picture, word, what the robot does, where his sound is in the word]. Judge only that sound there.
+  const RP_TABS = [
+    { id: "L", k: "L", name: "L", words: [
+      ["🏋️", "Lift", "lift", "start"], ["😂", "Laugh", "laugh", "start"], ["↗️", "Lean", "lean", "start"], ["🟡", "Yellow", "yellow", "middle"],
+      ["🛞", "Rolling", "rollaway", "middle"], ["💫", "Fall", "fall", "end"], ["🔄", "Roll", "roll", "end"], ["😁", "Smile", "smile", "end"]] },
+    { id: "LB", k: "L", name: "L-blends", re: /[bcfgps]l/i, words: [
+      ["🚀", "Fly", "fly", "blend"], ["🤸", "Flip", "flip", "blend"], ["🛷", "Slide", "slide", "blend"], ["👏", "Clap", "clap", "blend"],
+      ["😉", "Blink", "blink", "blend"], ["🎈", "Float", "float", "blend"], ["💡", "Glow", "glow", "blend"], ["😴", "Sleep", "sleep", "blend"]] },
+    { id: "SH", k: "SH", name: "SH", words: [
+      ["📳", "Shake", "shake", "start"], ["✨", "Shine", "shine", "start"], ["🤫", "Shush", "shush", "start"], ["🧽", "Washing", "wash", "middle"],
+      ["📦", "Pushing", "push", "middle"], ["🛒", "Push", "push", "end"], ["🧼", "Wash", "wash", "end"], ["💦", "Splash", "splash", "end"]] },
+    { id: "V", k: "V", name: "V", words: [
+      ["🏎️", "Vroom", "vroom", "start"], ["🪄", "Vanish", "vanish", "start"], ["👋", "Waving", "wave", "middle"], ["🛸", "Hover", "hover", "middle"],
+      ["🙋", "Wave", "wave", "end"], ["🤿", "Dive", "dive", "end"], ["↔️", "Move", "move", "end"], ["🖐️", "High five", "highfive", "end"]] },
+    { id: "G", k: "G", name: "G", words: [
+      ["🟢", "Go", "go", "start"], ["🤭", "Giggle", "giggle", "start"], ["😋", "Gobble", "gobble", "start"], ["🐛", "Wiggle", "wiggle", "middle"],
+      ["⛏️", "Digging", "dig", "middle"], ["🕳️", "Dig", "dig", "end"], ["🤗", "Hug", "hug", "end"], ["⚡", "Zigzag", "zigzag", "end"]] },
+    { id: "END", k: "END", name: "Endings", words: [
+      ["🦘", "Jump", "jump", "end"], ["🛑", "Stop", "stop", "end"], ["⚽", "Kick", "kick", "end"], ["🌀", "Spin", "spin", "end"],
+      ["📢", "Beep", "beep", "end"], ["💥", "Pop", "pop", "end"], ["🐇", "Hop", "hop", "end"], ["🙂", "Nod", "nod", "end"]] },
+    { id: "PH", k: null, name: "Phrases", words: [
+      ["⬇️", "Fall down", "fall", "phrase"], ["⬆️", "Fly up", "fly", "phrase"], ["🏁", "Go go go!", "go", "phrase"], ["🔄", "Robot, roll!", "roll", "phrase"],
+      ["📳", "Robot, shake!", "shake", "phrase"], ["💡", "Make it glow!", "glow", "phrase"], ["🌪️", "Shake and roll!", "shakeroll", "phrase"], ["🚀", "Fly up high!", "flyhigh", "phrase"]] },
+  ];
+  // What the robot does: its face, little pictures that float up (none in Quiet mode), a sound, and how long (ms).
+  const RP_DO = {
+    lift: { f: "^‿^", s: "up" }, laugh: { f: "^▽^", s: "boing", fx: "😂" }, lean: { f: "•‿•" }, yellow: { f: "^‿^", s: "ting" },
+    roll: { f: "°o°", s: "spin" }, rollaway: { f: "°o°", s: "spin" }, fall: { f: "°o°", s: "down" }, smile: { f: "^‿^", fx: "😁" },
+    fly: { f: "^‿^", s: "up", fx: "✨" }, flyhigh: { f: "^‿^", s: "up", fx: "✨" }, flip: { f: "°o°", s: "spin" },
+    slide: { f: "^‿^", s: "hum" }, clap: { f: "^‿^", fx: "👏" }, blink: { f: "-‿◕" }, float: { f: "◕‿◕", fx: "🎈" },
+    glow: { f: "^‿^", s: "ting", fx: "💡" }, shine: { f: "^‿^", s: "ting", fx: "✨" }, sleep: { f: "-‿-", fx: "💤" },
+    shake: { f: "°o°", s: "hum" }, shakeroll: { f: "°o°", s: "spin", ms: 2400 }, shush: { f: "•‿•", fx: "🤫" },
+    wash: { f: "^‿^", fx: "💧" }, splash: { f: "°o°", s: "down", fx: "💦" }, push: { f: "•‿•", s: "hum" },
+    vroom: { f: "^‿^", s: "hum", fx: "💨" }, vanish: { f: "◕‿◕", s: "ting" }, wave: { f: "^‿^", fx: "👋" },
+    hover: { f: "◕‿◕", s: "hum" }, dive: { f: "°o°", s: "down", fx: "💦" }, move: { f: "•‿•" },
+    highfive: { f: "^‿^", s: "boing", fx: "🖐️" }, go: { f: "^‿^", s: "up", fx: "💨" }, giggle: { f: "^▽^", fx: "🤭" },
+    gobble: { f: "°O°", fx: "🍪" }, wiggle: { f: "^‿^" }, dig: { f: "•‿•", fx: "🟤" }, hug: { f: "^‿^", fx: "💛" },
+    zigzag: { f: "°o°", s: "spin" }, jump: { f: "^‿^", s: "boing" }, hop: { f: "^‿^", s: "boing" }, stop: { f: "°o°", fx: "🛑" },
+    kick: { f: "^‿^", s: "boing", fx: "⚽" }, spin: { f: "°o°", s: "spin" }, beep: { f: "°o°", s: "beep", fx: "📢" },
+    pop: { f: "^‿^", s: "pop", ms: 2600 }, bounce: { f: "^‿^", s: "boing" }, nod: { f: "^‿^" },
+  };
+  const RP_REST = 3;          // a button rests 💤 after this many goes in one game
+  const RP_WAIT_MS = 3000;    // "Waits 3 seconds" before the robot says the word
+  const RP_GAP_MS = 1500;     // the robot won't say a word again sooner than this
+  const RP_NOTE = { start: "at the start", middle: "in the middle", end: "at the end", blend: "in the blend", phrase: "" };
+  let rp = null;
+
+  const rpVars = (k) => (k ? soundVars(k) : "--c:#ffe8a3;--d:#a8740a");
+  function rpTabs() {
+    const on = (k) => S().sounds[k] && S().sounds[k].on;
+    let t = RP_TABS.filter((x) => x.k && on(x.k));
+    if (!t.length) t = RP_TABS.filter((x) => x.k);   // no sounds on: show them all rather than nothing
+    if (S().rpPhrases) t = t.concat(RP_TABS.filter((x) => !x.k));
+    return t;
+  }
+  const rpTab = () => RP_TABS.find((t) => t.id === rp.tab) || rpTabs()[0];
+  const rpBtn = () => (rp && rp.sel >= 0 ? rpTab().words[rp.sel] : null);
+  const rpResting = (b) => !!(S().rpRest && rp && (rp.uses[b[1]] || 0) >= RP_REST);
+
+  // Marks his sound in the place the button practises ("Shush": only the first sh).
+  function rpMark(tab, b) {
+    const w = b[1];
+    if (!tab || !tab.k) return esc(w);
+    if (tab.k === "END") return highlightEndings(w, null);
+    const re = new RegExp((tab.re || SOUNDS[tab.k].highlight).source, "gi");
+    const ms = [...w.matchAll(re)].filter((m) => m[0]);
+    if (!ms.length) return esc(w);
+    const m = b[3] === "end" ? ms[ms.length - 1]
+      : b[3] === "middle" ? ms.find((x) => x.index > 0 && x.index + x[0].length < w.length) || ms[0] : ms[0];
+    return esc(w.slice(0, m.index)) + "<mark>" + esc(m[0]) + "</mark>" + esc(w.slice(m.index + m[0].length));
+  }
+
+  function openRobot() {
+    const tabs = rpTabs();
+    stopSpeaking();
+    rp = { tab: (tabs.find((t) => t.id === S().rpTab) || tabs[0]).id, sel: -1, cues: 0, mf: false, uses: {}, done: 0, n: S().rpN,
+      own: 0, help: 0, miss: 0, paused: false, busy: false, end: false, sleeping: false, tok: 0, timer: 0, lastSay: 0, resumeNext: false };
+    show("robot");
+    rpLine("Hi! Pick a button!");
+  }
+
+  function rpBotHTML() {
+    return `<div class="rp-scale"><div class="bot-big rp-bot ${rp.sleeping ? "act a-sleep" : ""}" id="rp-bot" aria-hidden="true">
+        <div class="bb-ant"></div>
+        <div class="bb-head"><span class="bot-face" id="rp-face">${rp.sleeping ? "-‿-" : BOT_FACES.idle}</span></div>
+        <div class="bb-arm l"></div><div class="bb-arm r"></div>
+        <div class="bb-body"><div class="bb-core">⚡</div></div>
+        <div class="bb-leg l"></div><div class="bb-leg r"></div>
+      </div></div>`;
+  }
+
+  function renderRobot() {
+    const tabs = rpTabs();
+    if (!tabs.some((t) => t.id === rp.tab)) rp.tab = tabs[0].id;
+    const tab = rpTab(), b = rpBtn(), sel = !!b && !rp.busy && !rp.end;
+    const lock = rp.busy || rp.end;
+    const tabsHTML = tabs.length > 1 ? `<nav class="rp-tabs" aria-label="Sounds">${tabs.map((t) =>
+      `<button class="rp-tab ${t.id === rp.tab ? "on" : ""}" style="${rpVars(t.k)}" data-act="rp-tab" data-t="${t.id}"
+        aria-pressed="${t.id === rp.tab}" ${lock ? "disabled" : ""}>${t.k ? SOUNDS[t.k].cue : "💬"} ${esc(t.name)}</button>`).join("")}</nav>` : "";
+    const grid = tab.words.map((w, i) => {
+      const rest = rpResting(w);
+      return `<button class="rp-btn ${rp.sel === i ? "sel" : ""} ${rp.sel >= 0 && rp.sel !== i ? "dim" : ""} ${rest ? "rest" : ""}"
+          data-act="rp-pick" data-i="${i}" aria-label="${esc(w[1])}${rest ? ", resting" : ""}" ${lock ? "disabled" : ""}>
+          <span class="rp-e" aria-hidden="true">${rest ? "💤" : w[0]}</span><span class="rp-w">${esc(w[1])}</span>
+        </button>`;
+    }).join("");
+    const cells = Array.from({ length: rp.n }, (_, i) => `<span class="rp-cell ${i < rp.done ? "on" : ""}"></span>`).join("");
+    app.innerHTML = `
+      <div class="screen rp" style="${rpVars(tab.k)}">
+        <header class="topbar">
+          <button class="icon-btn" data-act="home" aria-label="Stop and go home">🏠</button>
+          <h1 class="build-title">🤖 Robot</h1>
+          <div class="rp-batt" aria-label="${rp.done} of ${rp.n} moves"><span class="rp-cells">${cells}</span><span aria-hidden="true">🔋</span></div>
+        </header>
+        <main class="card rp-card">
+          <div class="rp-stage">${rpBotHTML()}<span class="rp-show" id="rp-show" aria-hidden="true"></span>
+            <div class="rp-fx" id="rp-fx" aria-hidden="true"></div></div>
+          <div class="rp-word" id="rp-word" aria-live="polite">${b
+            ? `<span class="rp-word-e" aria-hidden="true">${b[0]}</span><span class="word">${rpMark(tab, b)}</span>`
+            : `<span class="ask-hint">${rp.end ? "" : "Pick a button! 👇"}</span>`}</div>
+          <div class="bot-bubble rp-bubble" id="rp-bubble"></div>
+          ${rp.end ? "" : kidStopHTML()}
+        </main>
+        ${tabsHTML}
+        <section class="rp-grid" aria-label="Robot buttons">${grid}</section>
+        <section class="grown-row" aria-label="Grown-up buttons">
+          <span class="label">Grown-up:</span>
+          <button class="judge great" data-act="rp-great" ${sel ? "" : "disabled"}>⭐ Great!</button>
+          <button class="judge again" data-act="rp-again" ${sel ? "" : "disabled"}>🔁 Again</button>
+          <button class="judge skip" data-act="rp-say" ${sel ? "" : "disabled"}>🔊 Say it</button>
+          <button class="judge skip" data-act="rp-skip" ${sel ? "" : "disabled"}>Skip ➜</button>
+        </section>
+        ${pauseHTML()}
+      </div>`;
+  }
+
+  function rpUpdate() {
+    if (screen !== "robot" || !rp) return;
+    render();
+    const sc = app.querySelector(".screen");
+    if (sc) sc.style.animation = "none";   // no fade on each tap
+  }
+
+  function rpBubble(text) {
+    const el = document.getElementById("rp-bubble");
+    if (!el) return;
+    el.textContent = text;
+    el.classList.add("show");
+    clearTimeout(botBubbleT);
+    botBubbleT = setTimeout(() => el.classList.remove("show"), 2600);
+  }
+  // The robot's own lines use its robot voice. The practice words use the normal (or grown-up) voice.
+  function rpLine(text) { rpBubble(text); botVoice(text); }
+
+  function rpFace(f) { const el = document.getElementById("rp-face"); if (el) el.textContent = f || BOT_FACES.idle; }
+
+  // Starts one of the robot's moves. kind: a key of RP_DO (or "ready" / "think" for small ones).
+  function rpDo(kind, pic) {
+    const bot = document.getElementById("rp-bot");
+    const d = RP_DO[kind] || {};
+    if (bot) {
+      bot.className = "bot-big rp-bot";
+      void bot.offsetWidth;
+      bot.classList.add("act", "a-" + kind);
+      if (kind === "pop") bot.classList.add("do-pop");   // the parts spring off and snap back (same as the robot buddy)
+    }
+    if (d.f) rpFace(d.f);
+    const show = document.getElementById("rp-show");
+    if (show) { show.textContent = pic || ""; show.classList.toggle("on", !!pic); }
+    const fx = document.getElementById("rp-fx");
+    if (fx && d.fx && !S().quiet) {
+      fx.innerHTML = [18, 50, 78].map((x, i) =>
+        `<span style="left:${x}%;animation-delay:${i * 0.25}s">${d.fx}</span>`).join("");
+    }
+    if (d.s) botSfx(d.s);
+  }
+  function rpRest() {
+    const bot = document.getElementById("rp-bot");
+    if (bot) bot.className = "bot-big rp-bot";
+    rpFace(BOT_FACES.idle);
+    const show = document.getElementById("rp-show");
+    if (show) show.classList.remove("on");
+    const fx = document.getElementById("rp-fx");
+    if (fx) fx.innerHTML = "";
+  }
+
+  // He tapped a button: it lights up and the robot gets ready. Tapping the same one again does nothing more.
+  function rpPick(i) {
+    if (!rp || rp.busy || rp.paused || rp.end) return;
+    const b = rpTab().words[i];
+    if (!b || rp.sel === i) return;
+    if (rpResting(b)) { rpBubble("That one is resting 💤"); return; }
+    clearTimeout(rp.timer);
+    rp.tok++;
+    rp.sel = i;
+    rp.cues = 0;
+    rp.mf = false;
+    rpUpdate();
+    rpDo("ready");
+    if (S().rpModel !== "wait") rpModel();
+    else {
+      stopSpeaking();
+      const tok = rp.tok;
+      rp.timer = setTimeout(() => { if (rp && rp.tok === tok && rp.sel === i && !rp.busy && !rp.paused) rpModel(); }, RP_WAIT_MS);
+    }
+  }
+
+  // The robot says the word (slow = slower, for help). Never twice within 1.5 seconds: a quick second tap waits its turn.
+  function rpModel(slow, parts) {
+    if (!rp || rp.sel < 0 || rp.paused || rp.end) return;
+    clearTimeout(rp.timer);
+    const tok = ++rp.tok;
+    const wait = rp.lastSay + RP_GAP_MS - Date.now();
+    if (wait > 0) { rp.timer = setTimeout(() => { if (rp && rp.tok === tok) rpModel(slow, parts); }, wait); return; }
+    rp.lastSay = Date.now();
+    if (!rp.busy) rp.mf = true;   // he heard the word before his try
+    speak(parts || [{ text: rpBtn()[1] }], null, slow ? slowRate() : undefined);
+    sendState();
+  }
+
+  // Counts a try for Progress and the report, like 🔁 and ⭐ in his rounds.
+  function rpCount(great) {
+    const k = rpTab().k, dk = dayKey();
+    data.tries[dk] = (data.tries[dk] || 0) + 1;
+    if (k && SOUNDS[k]) {
+      const dd = (data.daily[dk] = data.daily[dk] || {});
+      const ds = (dd[k] = dd[k] || [0, 0]);
+      ds[0]++;
+      if (great) ds[1]++;
+    }
+  }
+  // One line per word he had a go at: on his own (no robot first, no help), with help, or not yet.
+  function rpLog(m) {
+    const tab = rpTab(), b = rpBtn();
+    data.robotTries.push({ d: Date.now(), w: b[1], k: tab.k || "PH", pos: b[3], m, c: rp.cues + (rp.mf ? 1 : 0), mf: rp.mf });
+    if (data.robotTries.length > 2000) data.robotTries = data.robotTries.slice(-2000);
+  }
+
+  function rpGreat() {
+    if (!rp || rp.sel < 0 || rp.busy || rp.paused || rp.end) return;
+    const m = rp.cues || rp.mf ? "help" : "own";
+    rpCount(true);
+    rpLog(m);
+    data.stars++;
+    rpAct(m);
+  }
+
+  function rpAgain() {
+    if (!rp || rp.sel < 0 || rp.busy || rp.paused || rp.end) return;
+    rpCount(false);
+    if (rp.cues >= 2) { rpLog("miss"); rpAct("miss"); return; }   // third try: the robot does it anyway
+    rp.cues++;
+    save();
+    const tab = rpTab(), b = rpBtn();
+    rpDo("think");
+    rpFace("•‿•");
+    rp.lastSay = 0;
+    if (rp.cues === 1) { rpBubble("Let's go slow 🐢"); rpModel(true); }
+    else {
+      const c = tab.k ? coachOf(tab.k) : null;
+      rpBubble(c ? `${c.pic} ${c.how}` : "Listen 👂");
+      rpModel(true, c && c.model ? [{ text: c.model, say: c.modelSay }, { text: b[1] }] : null);
+    }
+    sendState();
+  }
+
+  function rpSkip() {
+    if (!rp || rp.sel < 0 || rp.busy || rp.paused || rp.end) return;
+    clearTimeout(rp.timer);
+    rp.tok++;
+    stopSpeaking();
+    rp.sel = -1;
+    rp.cues = 0;
+    rp.mf = false;
+    rpUpdate();
+    rpDo("nod");
+    setTimeout(() => { if (rp && !rp.busy && rp.sel < 0) rpRest(); }, 1200);
+  }
+
+  // The robot does the move and says the word, then the battery fills one cell.
+  function rpAct(m) {
+    const me = rp, b = rpBtn();
+    rp.busy = true;
+    clearTimeout(rp.timer);
+    rp.tok++;
+    rp.uses[b[1]] = (rp.uses[b[1]] || 0) + 1;
+    rp.done++;
+    rp[m]++;
+    save();
+    rpUpdate();
+    const kind = b[2] === "pop" && !S().robotPop ? "bounce" : b[2];
+    rpDo(kind, b[0]);
+    speak([{ text: b[1] }]);
+    setTimeout(() => { if (rp === me) rpAfter(); }, (RP_DO[kind] || {}).ms || 2000);
+  }
+
+  function rpAfter() {
+    if (rp.paused) { rp.resumeNext = true; return; }
+    rp.busy = false;
+    rp.sel = -1;
+    rp.cues = 0;
+    rp.mf = false;
+    const tab = rpTab();
+    if (tab.words.every(rpResting)) tab.words.forEach((w) => { rp.uses[w[1]] = 0; });   // all resting: they all wake up
+    if (rp.done >= rp.n) { rpFinale(); return; }
+    rpUpdate();
+    const left = rp.n - rp.done;
+    if (left === 3) rpLine("3 more!");
+    else if (left === 1) rpLine("Last one!");
+  }
+
+  // Battery full: he picks the big finish, then the robot plugs in and goes to sleep, then his sticker.
+  function rpFinale() {
+    const me = rp;
+    rp.end = true;
+    rpUpdate();
+    robotMoment(() => {
+      if (rp !== me || screen !== "robot") return;
+      rp.sleeping = true;
+      rpUpdate();
+      rpDo("sleep");
+      rpFace("-‿-");
+      rpLine("All charged up. Night night!");
+      setTimeout(() => { if (rp === me && screen === "robot") finishRobot(); }, 3200);
+    });
+  }
+
+  function finishRobot() {
+    if (!rp) return;
+    const r = rp;
+    clearTimeout(r.timer);
+    r.tok++;
+    const log = { d: Date.now(), n: r.n, done: r.done, own: r.own, help: r.help, miss: r.miss, early: r.done < r.n };
+    data.robotGames = data.robotGames.concat(log).slice(-60);
+    const dk = dayKey();
+    data.days[dk] = (data.days[dk] || 0) + 1;
+    reward = Object.assign(giveSticker(), { robot: log });
+    rp = null;
+    save();
+    show("reward");
+    chime("big");
+  }
+
+  // Progress and the report: robot tries in the last 28 days, by sound. Kept apart from word checks.
+  function rpSummary(days = 28) {
+    const since = Date.now() - days * 864e5, rows = {};
+    for (const t of data.robotTries) {
+      if (t.d < since) continue;
+      const name = t.k === "PH" ? "Phrases" : SOUNDS[t.k] ? SOUNDS[t.k].label + (t.pos === "blend" ? "-blends" : "") : t.k;
+      const r = (rows[name] = rows[name] || { n: 0, own: 0, help: 0, miss: 0 });
+      r.n++;
+      r[t.m] = (r[t.m] || 0) + 1;
+    }
+    return Object.entries(rows);
+  }
+  function rpTableHTML() {
+    const rows = rpSummary();
+    if (!rows.length) return "";
+    return `<table><thead><tr><th>Sound</th><th>Words</th><th>On his own</th><th>With help</th><th>Not yet</th></tr></thead>
+      <tbody>${rows.map(([name, r]) => `<tr><td>${esc(name)}</td><td>${r.n}</td><td>${r.own}</td><td>${r.help}</td><td>${r.miss}</td></tr>`).join("")}</tbody></table>`;
   }
 
   // =================================================================
@@ -3086,7 +3498,13 @@
       s.build = { kit: build.kit.name, e: build.kit.e, got: build.got.length, n: build.kit.parts.length, done: build.done,
         sel: p ? { e: p[0], w: p[1], phrase: phraseFor(p[1]) } : null, modelled: build.modelled, wait: S().buildModel === "wait" };
     }
-    if (screen === "reward" && reward) s.reward = { sticker: reward.sticker, build: !!reward.build, session: !!reward.session };
+    if (screen === "robot" && rp) {
+      const b = rpBtn(), t = rpTab();
+      s.robot = { done: rp.done, n: rp.n, tab: t.name, tid: t.id, k: t.k, sel: b ? { e: b[0], w: b[1], pos: b[3] } : null,
+        cues: rp.cues, mf: rp.mf, busy: rp.busy || rp.end, model: S().rpModel };
+    }
+    s.rpBtn = !!S().rpBtn;
+    if (screen === "reward" && reward) s.reward = { sticker: reward.sticker, build: !!reward.build, session: !!reward.session, robot: !!reward.robot };
     return s;
   }
 
@@ -3096,13 +3514,14 @@
     "warm-next": ["warm"], "block-skip": ["warm"], "brk-go": ["brk"], "brk-open": ["brk"],
     "b-give": ["build"], "b-say": ["build"], "b-gift": ["build"], open: ["reward"], "again-round": ["reward"],
     "b-open": ["home", "reward", "book", "stars"], start: ["home", "reward", "book", "stars"],
+    "rp-great": ["robot"], "rp-again": ["robot"], "rp-skip": ["robot"], "rp-say": ["robot"], "rp-open": ["home", "reward", "book", "stars"],
   };
   function onCallData(m) {
     if (!m || typeof m !== "object") return;
     if (m.t === "hello") { call.name = String(m.name || "Grown-up").slice(0, 24); updateCallInset(); sendState(); return; }
     if (m.t === "end") { callDropped(true); return; }
     if (m.t === "pause") { anyPaused() ? resumeAny() : pauseAny("pause"); return; }
-    if (m.t === "finish") { if (anyPaused()) finishAny(); else if (session) finishSessionNow(); else if (build) finishBuild(); else if (round && (screen === "play" || screen === "smash")) finishRound(); return; }
+    if (m.t === "finish") { if (anyPaused()) finishAny(); else if (session) finishSessionNow(); else if (build) finishBuild(); else if (rp && screen === "robot") finishRobot(); else if (round && (screen === "play" || screen === "smash")) finishRound(); return; }
     if (m.t === "quiet") { actions.quiet(); sendState(); return; }
     if (m.t === "home") { if (session) finishSessionNow(); else show("home"); return; }
     if (m.t === "session" && Array.isArray(m.sounds)) {
@@ -3112,7 +3531,8 @@
     }
     if (m.t === "act" && REMOTE_ACTS[m.act] && REMOTE_ACTS[m.act].includes(screen) && !anyPaused()) {
       if (m.act === "start" && !(SOUNDS[m.sound] && S().sounds[m.sound].on)) return;
-      if (m.act === "again-round" && (!round || reward.build || reward.session)) return;
+      if (m.act === "again-round" && (!round || reward.build || reward.session || reward.robot)) return;
+      if (m.act === "rp-open" && !S().rpBtn) return;
       actions[m.act]({ dataset: { sound: m.sound } });
     }
   }
@@ -3673,6 +4093,7 @@
     if (s.screen === "play" && s.play) return `${SOUNDS[s.play.sound] ? SOUNDS[s.play.sound].label : ""} · ${s.play.w}`;
     if (s.screen === "warm" && s.warm) return `Listening · ${s.warm.w}`;
     if (s.screen === "build" && s.build) return `Build-it${s.build.sel ? " · " + s.build.sel.phrase : ""}`;
+    if (s.screen === "robot" && s.robot) return `Robot${s.robot.sel ? " · " + s.robot.sel.w : ""}`;
     return "";
   }
   function addNote() {
@@ -3862,10 +4283,26 @@
             <div class="r-btns"><button class="judge great" data-r="b-give">✅ He asked!</button>
             <button class="judge again" data-r="b-say">🔊 Say it for him</button></div>`
           : `<p>He's choosing a part on his screen…</p>`}</div>`;
+    } else if (s.screen === "robot" && s.robot) {
+      const r = s.robot, tab = RP_TABS.find((t) => t.id === r.tid);
+      const where = r.k && r.sel && RP_NOTE[r.sel.pos] ? ` ${RP_NOTE[r.sel.pos]} of the word` : "";
+      main = `<div class="r-card"><p class="r-where">🤖 Robot · ${esc(r.tab)} · ${r.done} of ${r.n} moves</p>
+          ${r.sel ? `<div class="r-word" style="${rpVars(r.k)}"><span class="r-pic">${r.sel.e}</span>
+              <span class="word">${rpMark(tab, [r.sel.e, r.sel.w, "", r.sel.pos])}</span></div>
+            <p class="r-rec">${r.busy ? "🤖 The robot is moving…" : r.cues ? `The robot has helped ${r.cues} time${r.cues === 1 ? "" : "s"}.`
+              : r.mf ? "The robot has said it. Now his turn." : "Waiting a moment for him to say it…"}</p>
+            <div class="r-btns">
+              <button class="judge great" data-r="rp-great" ${r.busy ? "disabled" : ""}>⭐ Great!</button>
+              <button class="judge again" data-r="rp-again" ${r.busy ? "disabled" : ""}>🔁 Again</button>
+              <button class="judge skip" data-r="rp-skip" ${r.busy ? "disabled" : ""}>Skip ➜</button>
+            </div>
+            <div class="r-btns small"><button class="pill" data-r="rp-say" ${r.busy ? "disabled" : ""}>🔊 Say it for him</button></div>
+            ${r.k ? `<p class="note">Only judge the ${esc(r.k === "END" ? "last" : SOUNDS[r.k].label)} sound${esc(where)}.</p>` : ""}`
+          : `<p>${r.busy ? "🤖 The robot is moving…" : "He's choosing a button on his screen…"}</p>`}</div>`;
     } else if (s.screen === "reward" && s.reward) {
       main = `<div class="r-card"><h2>🎁 Present time</h2><p>He's opening his present.</p>
           <div class="r-btns"><button class="judge again" data-r="open">🎁 Open it for him</button>
-          ${!s.reward.build && !s.reward.session ? `<button class="judge great" data-r="again-round">🔁 Play again</button>` : ""}
+          ${!s.reward.build && !s.reward.session && !s.reward.robot ? `<button class="judge great" data-r="again-round">🔁 Play again</button>` : ""}
           ${s.reward.build ? `<button class="judge great" data-r="b-open">🔧 Build again</button>` : ""}</div></div>`;
     }
     if (!main || s.screen === "home" || s.screen === "book" || (s.screen === "reward" && !s.reward)) {
@@ -3898,6 +4335,7 @@
             <div class="r-btns">
               <button class="judge again" data-r="mode-session">⏱️ Practice time</button>
               <button class="judge again" data-r="b-open">🔧 Build-it</button>
+              ${s.rpBtn ? `<button class="judge again" data-r="rp-open">🤖 Robot</button>` : ""}
             </div>
             ${where ? `<p class="note">${where}</p>` : ""}</div>`);
     }
@@ -3950,7 +4388,7 @@
         <div class="mascot bob" aria-hidden="true">${th.mascot}</div>
         <h1>You did it${name ? ", " + esc(name) : ""}!</h1>
         ${sess ? `<p class="sub">You practised for ${sess.mins < 1 ? "a little while" : Math.round(sess.mins) + " minute" + (Math.round(sess.mins) === 1 ? "" : "s")}!</p>` : ""}
-        <p class="sub">${reward.check ? "Great talking!" : bld ? (bld.asks ? `You asked for ${bld.asks} thing${bld.asks === 1 ? "" : "s"}!` : "Great building!")
+        <p class="sub">${reward.check ? "Great talking!" : reward.robot ? (reward.robot.done ? `The robot moved ${reward.robot.done} time${reward.robot.done === 1 ? "" : "s"}!` : "Great playing!") : bld ? (bld.asks ? `You asked for ${bld.asks} thing${bld.asks === 1 ? "" : "s"}!` : "Great building!")
           : sess && !sess.tries ? "Great listening!" : sess ? `${sess.tries} tr${sess.tries === 1 ? "y" : "ies"} · ⭐ ${g}` : g ? `You got ${"⭐".repeat(Math.min(g, 10))}` : "Great practising!"}</p>
         <button class="gift" data-act="open" aria-label="Open your present">🎁<small>Tap to open!</small></button>
         <div class="opened hidden">
@@ -3961,7 +4399,7 @@
         </div>
         <div class="actions hidden">
           ${bld ? `<button class="pill main" data-act="b-open">🔧 Build again</button>`
-            : sess || reward.check ? "" : `<button class="pill main" data-act="again-round">🔁 Play again</button>`}
+            : sess || reward.check || reward.robot ? "" : `<button class="pill main" data-act="again-round">🔁 Play again</button>`}
           <button class="pill" data-act="book">📖 Sticker book</button>
           <button class="pill" data-act="home">🏠 Home</button>
         </div>
@@ -4375,6 +4813,10 @@
         <p>He practised on <b>${pDays} of the last 28 days</b>${sess.length ? `, including ${sess.length} Practice time${sess.length === 1 ? "" : "s"} (${mins} minutes in all)` : ""}.</p>
         <table><thead><tr><th>Week from</th><th>Days practised</th><th>Tries</th><th>⭐ Great in practice</th></tr></thead>
           <tbody>${weeks.join("")}</tbody></table>
+        ${rpSummary().length ? `<h3>Robot game (practice with help available)</h3>
+          <p>Words he said to make a robot move, in the last 4 weeks. "On his own" means before the robot said the word and with
+            no help. These are practice words, so they are not part of the word check scores.</p>
+          ${rpTableHTML()}` : ""}
 
         ${points.length ? `<h2>Things to talk about with his team</h2><ul>${points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
 
@@ -4484,6 +4926,10 @@
         <thead><tr><th>Day</th><th>Built</th><th>Level</th><th>Asks</th><th>On his own</th></tr></thead>
         <tbody>${builds.join("")}</tbody></table>
         <p class="note">"On his own" means he asked before the iPad said it for him. When that's most of his asks, try the next level.</p>` : ""}
+      ${data.robotTries.length ? `<h3>🤖 Robot practice (with help available), last 4 weeks</h3>
+        ${rpTableHTML() || `<p class="note">No robot practice in the last 4 weeks.</p>`}
+        <p class="note">"On his own" means he said it before the robot did and without help. These are practice words he can
+          pick again and again, so they're kept apart from word checks.</p>` : ""}
       <p class="note">"Tries" counts every Great or Again tap. Skips aren't counted.${S().triesGoal ? ` 🎯 marks a Practice time that reached ${S().triesGoal} tries.` : ""}</p>`;
   }
 
@@ -4913,6 +5359,30 @@
             💃 Dance ${data.robotPicks.dance || 0}. If he nearly always picks Pop, the big moment is what he likes; if it's
             spread out, it's having the choice.</p>`)}
 
+        ${fold("rpanel", "🤖 Robot control panel", `
+          <p class="note">A game of big picture buttons that make a robot move: Jump, Shake, Fly, Roll… Each button is a word with
+            one of his sounds. He taps a button, the robot says the word, he says it, and you tap ⭐ <b>Great</b>: the robot does it
+            straight away. 🔁 <b>Again</b> makes the robot help (the word slowly, then the sound on its own). After 3 tries it moves
+            anyway, so he's never stuck. There's a tab for each sound that's turned on in Sounds &amp; levels.</p>
+          <label class="toggle"><input type="checkbox" data-set="rpBtn" ${st.rpBtn ? "checked" : ""}>
+            <span>Show the 🤖 Robot button on his home screen</span></label>
+          <div class="field">Moves in each game
+            ${radioGroup("rpN", [[10, "10"], [20, "20"], [30, "30"]], st.rpN)}
+            <span class="note">A battery fills with each word. With 3 left the robot says "3 more!". At the end he picks a big finish,
+              the robot goes to sleep and he gets a sticker.</span>
+          </div>
+          <div class="field">How the robot helps
+            ${radioGroup("rpModel", [["first", "Says the word first"], ["wait", "Waits 3 seconds, then says it"]], st.rpModel)}
+            <span class="note">Start with "Says the word first". Once he knows the game, try waiting: it shows which words he can say
+              on his own. 🔊 <b>Say it</b> is always there.</span>
+          </div>
+          <label class="toggle"><input type="checkbox" data-set="rpPhrases" ${st.rpPhrases ? "checked" : ""}>
+            <span>Show the 💬 Phrases tab ("Fall down", "Robot, roll!")</span></label>
+          <label class="toggle"><input type="checkbox" data-set="rpRest" ${st.rpRest ? "checked" : ""}>
+            <span>Let a button rest 💤 after 3 goes, so he tries more words</span></label>
+          <p class="note">Only judge his sound in the coloured letters, not the whole word. Progress shows these words on their own,
+            apart from word checks. In 🤫 Quiet mode the robot makes no sounds and its moves are small and slow.</p>`)}
+
         ${fold("game", "🎮 Words &amp; listening", `
           <div class="field">Words per round
             ${radioGroup("perRound", [[3, "3"], [5, "5"], [8, "8"]], st.perRound)}
@@ -5017,12 +5487,13 @@
       case "rate": st.rate = Number(el.value); break;
       case "autoSay": case "mic": case "sfx": case "voiceMeter": case "useMyVoice": case "mixMine": case "handsFree": case "realSounds":
       case "kidStop": case "autoHear": case "buildBtn": case "saveTries": case "starClips": case "robot": case "robotPop": case "smash":
+      case "rpBtn": case "rpPhrases": case "rpRest":
         st[key] = el.checked; break;
       case "quiet": st.quiet = el.checked; applyQuiet(); break;
       case "callRing": st.callRing = el.checked; setTimeout(ringSync, 0); break;
-      case "warnWords": case "triesGoal": case "fxVol": st[key] = Number(el.value); break;
+      case "warnWords": case "triesGoal": case "fxVol": case "rpN": st[key] = Number(el.value); break;
       case "greatFx": st.greatFx = el.value; break;
-      case "buildLevel": case "buildModel": case "starPrompt": st[key] = el.value; break;
+      case "buildLevel": case "buildModel": case "starPrompt": case "rpModel": st[key] = el.value; break;
       case "voiceLevel": st.voiceLevel = el.value; break;
       case "sessionMins": {
         st.sessionMins = Number(el.value);
@@ -5076,6 +5547,24 @@
     "b-give": () => givePart(),
     "b-say": () => modelPart(),
     "b-gift": () => finishBuild(),
+    "rp-open": () => openRobot(),
+    "rp-tab": (b) => {
+      if (!rp || rp.busy || rp.end || rp.paused || !RP_TABS.some((t) => t.id === b.dataset.t)) return;
+      clearTimeout(rp.timer);
+      rp.tok++;
+      stopSpeaking();
+      rp.tab = S().rpTab = b.dataset.t;
+      rp.sel = -1;
+      rp.cues = 0;
+      rp.mf = false;
+      save();
+      rpUpdate();
+    },
+    "rp-pick": (b) => rpPick(Number(b.dataset.i)),
+    "rp-great": () => rpGreat(),
+    "rp-again": () => rpAgain(),
+    "rp-skip": () => rpSkip(),
+    "rp-say": () => { if (rp && rp.sel >= 0 && !rp.busy && !rp.paused) rpModel(); },
     "tries-export": () => exportTries(),
     "call-start": () => startWaiting(),
     "star-play": () => {
@@ -5192,7 +5681,8 @@
     },
     "reset-progress": () => {
       if (confirm("Reset all progress and stars? Stickers and word checks are kept.")) {
-        data.stats = {}; data.days = {}; data.daily = {}; data.stars = 0; save(); render(); toast("Progress reset.");
+        data.stats = {}; data.days = {}; data.daily = {}; data.stars = 0; data.robotTries = []; data.robotGames = [];
+        save(); render(); toast("Progress reset.");
       }
     },
     "mw-add": () => addMyWord(),
@@ -5276,6 +5766,7 @@
     if (document.hidden) {
       if (inSession()) { pauseKind = "pause"; pauseSession(); }
       if (screen === "build" && build && !build.paused && !build.done) pauseAny("pause");
+      if (screen === "robot" && rp && !rp.paused && !rp.end) pauseAny("pause");
       stopSpeaking();
       if (rec.state === "listening") { resetRecording(); updateKidRow(); }
       else if (rec.state === "recording") stopRecording();

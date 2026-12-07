@@ -1,6 +1,6 @@
 // Offline support: serve the saved copy instantly, refresh it in the background.
 // Bump VERSION when you change files so iPads pick up the update.
-const VERSION = "super-sounds-v29";
+const VERSION = "super-sounds-v30";
 const ASSETS = [
   "./",
   "./index.html",

@@ -3,6 +3,22 @@
 Every change to Super Sounds, newest first. The version number matches `VERSION` in [sw.js](sw.js),
 so you can tell which version an iPad is running.
 
+## v30 · 2026-12-07 · 🤖 Robot control panel
+- A new game of big picture buttons that make a robot move: Jump, Shake, Fly, Roll, Glow… Each button is a word with
+  one of his sounds. Turn it on in Grown-ups → ⚙️ More settings → 🤖 Robot control panel, then tap 🤖 **Robot** on his home screen.
+- There's a tab for each sound that's turned on (L, L-blends, SH, V, G, Endings), 8 buttons each, always in the same places.
+  A 💬 Phrases tab ("Fall down", "Robot, roll!") can be turned on too.
+- He taps a button and the robot says the word. When he says it, tap ⭐ **Great** and the robot does it straight away.
+  🔁 **Again** makes the robot help: the word slowly, then the sound on its own. After 3 tries it moves anyway.
+  🔊 **Say it** and Skip are there too.
+- "How the robot helps": says the word first, or waits 3 seconds and then says it. The robot always says the word; waiting shows which words he says before it does.
+- Calm ending: a battery fills with each word (10, 20 or 30). With 3 left the robot says "3 more!". At the end he picks a big
+  finish, the robot goes to sleep, and he gets a sticker. There's no Play again button.
+- A button rests 💤 after 3 goes, so he tries more words (this can be turned off). Tapping lots of buttons quickly does nothing extra.
+- Progress and the report show robot words on their own (on his own / with help / not yet), apart from word checks.
+- ✋ Break, 👋 All done and a grown-up on a video call all work. In Quiet mode the robot makes no sounds and its moves are
+  small and slow. Nothing flashes fast and the screen never shakes.
+
 ## v29 · 2026-12-02 · 💥 Word Smash (first version)
 - A new way to play his rounds, for children who love knocking things down. Turn it on in
   Grown-ups → ⚙️ More settings → 💥 Word Smash.
