@@ -3,6 +3,21 @@
 Every change to Super Sounds, newest first. The version number matches `VERSION` in [sw.js](sw.js),
 so you can tell which version an iPad is running.
 
+## v31 · 2026-12-09 · 🧪 Words he never practises and 🗣️ Talk count
+- Two new ways to see whether practice is really helping, in Grown-ups → 📊 Progress.
+- **🧪 Words he never practises:** turn on "Keep 5 words of each sound for word checks only". Those words are taken out of
+  every game (rounds, Word Smash, Practice time) and only come up in word checks. Words the robot game uses are never picked.
+  The section lists the words, and 🔄 Pick different words swaps them if one doesn't work.
+- A word check then uses those words plus practice words (still 10 or 20 in all for each sound). Progress shows how he did on
+  the never-practised words next to the practised ones, and the charts show them as orange dots.
+- **🗣️ Talk count:** watch him for 5 or 10 minutes away from the app, while he plays or eats, and tap a button each time he
+  talks: 💬 On his own: 1 word, 💬💬 On his own: 2+ words, or 🔁 Copied. Pick where he is first. ↩️ Undo fixes a wrong tap.
+  It saves when the time is up, or with ⏹ Stop now and save (counts under 1 minute aren't saved). The screen stays on where the iPad allows it.
+- Progress shows a chart of talk counts, scaled to 5 minutes so 5- and 10-minute counts compare.
+- The report has a new "Talking in everyday life" table, a "Never practised" column for word checks, and new things to talk
+  about with his team (for example, when he gets better on never-practised words, or talks on his own more).
+- Resetting progress keeps talk counts. On a video call, the other grown-up sees "Talk count on his iPad".
+
 ## v30 · 2026-12-07 · 🤖 Robot control panel
 - A new game of big picture buttons that make a robot move: Jump, Shake, Fly, Roll, Glow… Each button is a word with
   one of his sounds. Turn it on in Grown-ups → ⚙️ More settings → 🤖 Robot control panel, then tap 🤖 **Robot** on his home screen.

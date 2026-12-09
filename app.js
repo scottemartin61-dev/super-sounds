@@ -75,6 +75,8 @@
     rpPhrases: false,   // Robot: show the Phrases tab
     rpRest: true,       // Robot: a button rests after 3 goes, so he tries more words
     rpTab: "",          // Robot: the tab he was on last time
+    probe: false,       // 🧪 keep 5 words of each sound out of practice, for word checks only
+    talkMins: 5,        // 🗣️ talk count length in minutes (5 / 10)
   };
   // How loud (RMS) counts as a "big voice" for each meter setting.
   const VOICE_THRESHOLDS = { easy: 0.035, medium: 0.065, hard: 0.11 };
@@ -116,6 +118,8 @@
     oneOf("checkN", [10, 20]);
     oneOf("rpN", [10, 20, 30]);
     oneOf("rpModel", ["first", "wait"]);
+    oneOf("talkMins", [5, 10]);
+    d.settings.probe = d.settings.probe === true;
     if (typeof d.settings.rpTab !== "string") d.settings.rpTab = "";
     d.settings.goalSounds = (Array.isArray(d.settings.goalSounds) ? d.settings.goalSounds : []).filter((k) => SOUNDS[k]);
     d.settings.goalHelp = d.settings.goalHelp !== false;
@@ -129,6 +133,12 @@
     d.robotTries = (Array.isArray(d.robotTries) ? d.robotTries : [])
       .filter((t) => t && typeof t.d === "number" && typeof t.w === "string" && ["own", "help", "miss"].includes(t.m)).slice(-2000);
     d.robotGames = Array.isArray(d.robotGames) ? d.robotGames : [];   // finished Robot games
+    // 🧪 words he never practises, per sound: { L: ["lamp", ...] } (lower case)
+    d.probe = d.probe && typeof d.probe === "object" && !Array.isArray(d.probe) ? d.probe : {};
+    // 🗣️ talk counts away from the app: [{d, mins, where, own1, own2, copy}]
+    d.talks = (Array.isArray(d.talks) ? d.talks : [])
+      .filter((t) => t && typeof t.d === "number" && typeof t.mins === "number" &&
+        [t.own1, t.own2, t.copy].every((v) => Number.isInteger(v) && v >= 0)).slice(-300);
     return d;
   }
 
@@ -1027,8 +1037,9 @@
     if (screen === "stars" && name !== "stars") closeStarView();
     if (screen === "grown" && name !== "grown") { stopGrownRecord(); stopSpeaking(); clearPendingPhoto(); }
     if (screen === "check" && name !== "check") { stopSpeaking(); check = null; }
+    if (screen === "talk" && name !== "talk") { if (talk) clearInterval(talk.timer); talk = null; talkWake(false); }
     if (screen === "smash" && name !== "smash") { stopSpeaking(); if (round && round.smash) round.smash.tok++; }
-    if (name === "grown" && screen !== "grown" && screen !== "report" && screen !== "check") gPage = null;
+    if (name === "grown" && screen !== "grown" && screen !== "report" && screen !== "check" && screen !== "talk") gPage = null;
     if (name === "grown" && screen === "sounds") { screen = name; render(); scrollToId("g-tiles"); return; }
     if ((screen === "warm" || screen === "brk") && name !== screen) { if (session) session.tok++; stopSpeaking(); }
     if (screen === "robot" && name !== "robot") {
@@ -1056,7 +1067,7 @@
     if (screen === "grown") setTimeout(refreshTriesCount, 0);
     ({ home: renderHome, play: renderPlay, reward: renderReward, book: renderBook, grown: renderGrown, sounds: renderSounds,
       spick: renderSessionPick, warm: renderWarm, brk: renderBreak, bpick: renderBuildPick, build: renderBuild, stars: renderStars,
-      check: renderCheck, report: renderReport, smash: renderSmash, robot: renderRobot })[screen]();
+      check: renderCheck, report: renderReport, smash: renderSmash, robot: renderRobot, talk: renderTalk })[screen]();
     hideTip();
     if (screen === "grown" || screen === "sounds" || screen === "report") addTips(app);
     sendState();
@@ -1111,8 +1122,10 @@
   // Pick words for a round. Words he finds tricky come up a bit more often.
   function pickWords(sound, level, n) {
     const lv = findLevel(sound, level);
-    const pool = lv ? lv.items : [];
+    let pool = lv ? lv.items : [];
     if (!pool.length) return [];
+    const held = probeHeld(sound);
+    if (held) { const kept = pool.filter((it) => !held(it)); if (kept.length) pool = kept; }
     const weighted = (list) => list.map((item) => {
       const st = data.stats[statKey(sound, level, item)];
       const tricky = st && st.t >= 2 && st.g / st.t < 0.5;
@@ -1122,7 +1135,7 @@
     while (out.length < n) out.push(...(out.length ? shuffle(pool) : weighted(pool)));
     out.length = n;
     // Mix in about a third of his own words (not into the just-the-sound level).
-    const mine = myItemsFor(sound);
+    const mine = held ? myItemsFor(sound).filter((it) => !held(it)) : myItemsFor(sound);
     if (S().mixMine && level !== MY_LEVEL && level !== "syllables" && mine.length) {
       const picks = weighted(mine).slice(0, Math.min(mine.length, Math.max(1, Math.round(n / 3))));
       shuffle([...Array(n).keys()]).slice(0, picks.length).forEach((pos, i) => { out[pos] = picks[i]; });
@@ -4235,12 +4248,12 @@
     const top = s.session ? `<div class="r-strip">${s.session.blocks.map((t, i) =>
         `<span class="sstep ${i < s.session.bi ? "done" : i === s.session.bi ? "now" : ""}">${BLOCK_ICON[t]}</span>`).join("")}
         <span class="sstep">🎁</span><small>${esc(s.session.left || "")} · ${s.session.tries} tries · ⭐ ${s.session.greats}</small></div>` : "";
-    const idle = ["home", "book", "grown", "sounds", "stars", "check", "report"].includes(s.screen);
+    const idle = ["home", "book", "grown", "sounds", "stars", "check", "report", "talk"].includes(s.screen);
     const controls = `<div class="r-ipad">
         <span class="r-ipad-label">His iPad:</span>
         ${s.paused || idle ? "" : `<button class="pill" data-r="pause">⏸️ Pause</button>`}
         <button class="pill" data-r="quiet">${s.quiet ? "🔊 Turn off quiet mode" : "🤫 Turn on quiet mode"}</button>
-        ${["home", "grown", "sounds", "check", "report"].includes(s.screen) ? ""
+        ${["home", "grown", "sounds", "check", "report", "talk"].includes(s.screen) ? ""
           : `<button class="pill" data-r="home">${s.session ? "🏁 End Practice time" : "🏠 Go to his home screen"}</button>`}
       </div>`;
     let main = "";
@@ -4314,6 +4327,9 @@
         ? `<div class="r-card"><h2>📋 Word check on his iPad</h2>
             <p>Someone with him is doing a word check: he names pictures and they mark each word.
               Watch and listen. When it's done, you can start a game from here.</p></div>`
+        : s.screen === "talk"
+        ? `<div class="r-card"><h2>🗣️ Talk count on his iPad</h2>
+            <p>Someone with him is counting how much he talks while he plays. When it's done, you can start a game from here.</p></div>`
         : s.screen === "grown" || s.screen === "sounds" || s.screen === "report"
         ? `<div class="r-card"><h2>⚙️ Grown-ups is open on his iPad</h2>
             <p>Someone with him is changing settings. When they tap ✅ to close Grown-ups, you can start a game from here.</p></div>`
@@ -4479,9 +4495,9 @@
   }
 
   // N words for one sound, taken in turn from each word level (start, middle, end, blends…).
-  function checkWords(k, n) {
+  function checkWords(k, n, skip) {
     const lists = shuffle(checkLevels(k)).map((l) => ({ id: l.id, items: shuffle(l.items) }));
-    const out = [], seen = new Set();
+    const out = [], seen = new Set(skip || []);
     for (let i = 0; out.length < n && lists.some((l) => l.items.length); i = (i + 1) % lists.length) {
       const it = lists[i].items.shift();
       if (it && !seen.has(it.w.toLowerCase())) { seen.add(it.w.toLowerCase()); out.push({ sound: k, pos: lists[i].id, item: it }); }
@@ -4489,10 +4505,69 @@
     return shuffle(out);
   }
 
+  // ---------- 🧪 Words he never practises ----------
+  // When this is on, 5 words of each sound are kept out of all practice and come up only in word checks.
+  // If he gets better on these too, his new sound is carrying over to new words, not just the practised ones.
+  const PROBE_N = 5;
+  // Words the robot game uses are never picked, because the robot game is practice too.
+  const rpWordSet = () => new Set(RP_TABS.flatMap((t) => t.words.flatMap((b) =>
+    (b[1] + " " + b[2]).toLowerCase().match(/[a-z']+/g) || [])));
+  function probeFor(k) {
+    if (!S().probe || !SOUNDS[k]) return [];
+    const levels = checkLevels(k);
+    if (!levels.length) return [];
+    const byWord = new Map();
+    levels.forEach((l) => l.items.forEach((it) => {
+      const w = it.w.toLowerCase();
+      if (!byWord.has(w)) byWord.set(w, { sound: k, pos: l.id, item: it, probe: true });
+    }));
+    const had = Array.isArray(data.probe[k]) ? data.probe[k] : null;
+    const list = (had || []).filter((w) => typeof w === "string" && byWord.has(w));
+    if (!had || list.length < had.length) {
+      const robot = rpWordSet();
+      // At most a quarter of any one level, so practice always keeps plenty of words.
+      const lists = shuffle(levels).map((l) => ({ left: Math.floor(l.items.length / 4),
+        items: shuffle(l.items).map((it) => it.w.toLowerCase())
+          .filter((w) => !robot.has(w) && !/\s/.test(w) && byWord.get(w).pos === l.id) }));
+      for (let i = 0; list.length < PROBE_N && lists.some((l) => l.left > 0 && l.items.length); i = (i + 1) % lists.length) {
+        const l = lists[i];
+        if (l.left <= 0 || !l.items.length) continue;
+        const w = l.items.shift();
+        if (!list.includes(w)) { list.push(w); l.left--; }
+      }
+      data.probe[k] = list;
+      save();
+    }
+    return list.map((w) => byWord.get(w));
+  }
+  // A test for practice items that use a 🧪 word (in the word, its pair, or a sentence), or null when it's off.
+  function probeHeld(k) {
+    if (!S().probe) return null;
+    const words = new Set(probeFor(k).map((x) => x.item.w.toLowerCase()));
+    if (!words.size) return null;
+    return (it) => [it.w, it.pair].some((x) => x && (words.has(x.toLowerCase()) ||
+      (x.toLowerCase().match(/[a-z']+(?:-[a-z']+)*/g) || []).some((w) => words.has(w))));
+  }
+  const prRight = (r) => r.pr[1] + (S().goalHelp ? r.pr[2] : 0);
+  const prPct = (r) => pctOf(prRight(r), r.pr[0]);
+  const pdPct = (r) => { const n = r.n - r.pr[0]; return n > 0 ? pctOf(rightOf(r) - prRight(r), n) : null; };
+  const probeChecks = (k) => checksOf(k).filter((r) => r.pr && r.pr[0]);
+  function probeLine(k) {
+    const list = probeChecks(k);
+    if (!list.length) return "";
+    const first = list[0], last = list[list.length - 1], pd = pdPct(last);
+    return `<p class="ck-probe">🧪 <b>Words he never practises:</b> ${prRight(last)} of ${last.pr[0]} right (${prPct(last)}%)${
+      pd != null ? `, practised words ${pd}%` : ""}.${list.length > 1 ? ` First time: ${prPct(first)}%.` : ""}</p>`;
+  }
+
   function startCheck() {
     const sounds = ckPicked().filter((k) => SOUNDS[k] && checkLevels(k).length);
     if (!sounds.length) { toast("Pick at least one sound to check."); return; }
-    const items = sounds.flatMap((k) => checkWords(k, S().checkN));
+    const items = sounds.flatMap((k) => {
+      const pr = probeFor(k);
+      const skip = pr.map((x) => x.item.w.toLowerCase());
+      return shuffle(pr.concat(checkWords(k, Math.max(0, S().checkN - pr.length), skip)));
+    });
     check = { sounds, items, idx: 0, marks: [], said: false, done: false };
     show("check");
     checkAsk();
@@ -4540,7 +4615,7 @@
     const c = check;
     if (!c || c.done) return;
     const x = c.items[c.idx];
-    if (m !== "skip") { c.marks.push({ sound: x.sound, pos: x.pos, w: x.item.w, m }); chime("small"); }
+    if (m !== "skip") { c.marks.push({ sound: x.sound, pos: x.pos, w: x.item.w, m, probe: !!x.probe }); chime("small"); }
     stopSpeaking();
     c.said = false;
     c.idx++;
@@ -4564,6 +4639,12 @@
         if (x.m === "own") p[1]++;
         if (x.m === "help") p[2]++;
         if (x.m === "miss") r.hard.push(x.w);
+        if (x.probe) {   // 🧪 [words, right on his own, right with help]
+          r.pr = r.pr || [0, 0, 0];
+          r.pr[0]++;
+          if (x.m === "own") r.pr[1]++;
+          if (x.m === "help") r.pr[2]++;
+        }
       }
       data.checks.push(r);
       c.results.push(r);
@@ -4605,15 +4686,17 @@
       const own = (100 * r.own) / r.n, help = (100 * r.help) / r.n;
       return `<rect x="${x}" y="${y(own)}" width="${bw}" height="${y(0) - y(own)}" fill="#2f6fb0"/>` +
         (help ? `<rect x="${x}" y="${y(own + help)}" width="${bw}" height="${y(own) - y(own + help)}" fill="#9cc3ea"/>` : "") +
-        `<text x="${x + bw / 2}" y="${H - 6}" font-size="10" fill="#555" text-anchor="middle">${esc(fmtShort(r.d))}</text>`;
+        `<text x="${x + bw / 2}" y="${H - 6}" font-size="10" fill="#555" text-anchor="middle">${esc(fmtShort(r.d))}</text>` +
+        (r.pr && r.pr[0] ? `<circle cx="${x + bw / 2}" cy="${y(prPct(r))}" r="5" fill="#e07b00" stroke="#fff" stroke-width="1.5"/>` : "");
     }).join("");
     const g = goalSounds().includes(k) ? S().goalPct : 0;
     const goal = g ? `<line x1="${L}" x2="${W}" y1="${y(g)}" y2="${y(g)}" stroke="#d93b2b" stroke-width="2" stroke-dasharray="6 4"/>` : "";
     return `<svg class="ck-chart" viewBox="0 0 ${W} ${H}" role="img"
       aria-label="${esc(SOUNDS[k].label)} word checks: ${list.map((r) => scorePct(r) + "%").join(", ")}">${grid}${bars}${goal}</svg>`;
   }
-  const CHART_KEY = `<p class="ck-key"><span style="color:#2f6fb0">■</span> right on his own
-    <span style="color:#9cc3ea">■</span> right with help <span style="color:#d93b2b">- - -</span> goal</p>`;
+  const chartKey = () => `<p class="ck-key"><span style="color:#2f6fb0">■</span> right on his own
+    <span style="color:#9cc3ea">■</span> right with help <span style="color:#d93b2b">- - -</span> goal${
+    data.checks.some((r) => r.pr && r.pr[0]) ? ` <span style="color:#e07b00">●</span> words he never practises` : ""}</p>`;
 
   function goalLine(k) {
     if (!goalSounds().includes(k)) return "";
@@ -4640,6 +4723,7 @@
           <p><b>Last check (${esc(fmtShort(last.d))}):</b> ${rightOf(last)} of ${last.n} right (${scorePct(last)}%).
             ${last.own} on his own, ${last.help} with help.</p>
           ${goalLine(k)}
+          ${probeLine(k)}
           ${checkChart(k)}
         </div>`;
     }).join("");
@@ -4654,9 +4738,21 @@
 
         ${tracked.length ? `<section class="panel">
           <h2>📈 Word check results</h2>
-          ${CHART_KEY}
+          ${chartKey()}
           ${cards}
         </section>` : ""}
+
+        ${fold("probe", "🧪 Words he never practises", probeFoldHTML())}
+
+        <section class="panel">
+          <h2>🗣️ Talk count</h2>
+          <p>About once a week, watch him for ${st.talkMins} minutes away from the app, while he plays or eats.
+            Tap a button each time he says something. This shows whether he talks more on his own in everyday life.</p>
+          <div class="field">How long
+            ${radioGroup("talkMins", [[5, "5 minutes"], [10, "10 minutes"]], st.talkMins)}</div>
+          <button class="pill main" data-act="tk-open">▶️ Start a talk count</button>
+          ${talkResultsHTML()}
+        </section>
 
         <section class="panel">
           <h2>📄 Report for his parents</h2>
@@ -4671,6 +4767,183 @@
           <h2>🗣️ Practice</h2>
           ${statsHTML()}
         </section>`;
+  }
+
+  function probeFoldHTML() {
+    const st = S();
+    const ks = Object.keys(SOUNDS).filter((k) => checkLevels(k).length && (st.sounds[k].on || goalSounds().includes(k)));
+    const lists = st.probe ? ks.map((k) => {
+      const p = probeFor(k);
+      return p.length ? `<p><b>${SOUNDS[k].cue} ${esc(SOUNDS[k].label)}:</b> ${p.map((x) => esc(x.item.w)).join(", ")}</p>` : "";
+    }).join("") : "";
+    return `
+          <p>Keep ${PROBE_N} words of each sound out of all his practice. They only come up in word checks.
+            If he gets better on these too, his new sound is carrying over to new words, not just the ones he practised.</p>
+          <label class="toggle"><input type="checkbox" data-set="probe" ${st.probe ? "checked" : ""}>
+            <span>Keep ${PROBE_N} words of each sound for word checks only</span></label>
+          ${st.probe ? `<div class="pr-list">${lists || `<span class="note">Turn on a sound in Sounds &amp; levels first.</span>`}</div>
+            <p class="note">Each word check uses these words plus practice words, ${st.checkN} words in all for each sound.
+              Try not to practise these words with him away from the app either.</p>
+            <button class="pill" data-act="pr-new">🔄 Pick different words</button>` : ""}`;
+  }
+
+  // ---------- 🗣️ Talk count: a grown-up watches him away from the app and counts each time he talks ----------
+  const TALK_WHERE = [["play", "🧸 Play"], ["meal", "🍽️ Meal"], ["out", "🌳 Outside"], ["books", "📚 Books"], ["other", "💬 Other"]];
+  const TALK_KINDS = [
+    ["own1", "💬 On his own: 1 word", "He said a word without hearing it first."],
+    ["own2", "💬💬 On his own: 2+ words", "Two or more words together, like \"more juice\"."],
+    ["copy", "🔁 Copied", "He said it after someone said it first."]];
+  const talkWhere = (id) => (TALK_WHERE.find((x) => x[0] === id) || ["", "–"])[1];
+  const talkOwn = (r) => r.own1 + r.own2;
+  const per5 = (r, v) => (v * 5) / Math.max(r.mins, 1);
+  let talk = null;
+  let talkLock = null;
+
+  function talkWake(on) {   // keep the screen on during a talk count, where the iPad allows it
+    try {
+      if (on && navigator.wakeLock) navigator.wakeLock.request("screen").then((l) => { talkLock = l; }).catch(() => {});
+      else if (!on && talkLock) { talkLock.release().catch(() => {}); talkLock = null; }
+    } catch (e) {}
+  }
+
+  function openTalk() {
+    const last = data.talks[data.talks.length - 1];
+    talk = { where: (last && last.where) || "play", started: 0, ms: S().talkMins * 60000,
+      c: { own1: 0, own2: 0, copy: 0 }, log: [], timer: 0, done: false };
+    show("talk");
+  }
+  const talkLeft = () => (talk.started ? Math.max(0, talk.ms - (Date.now() - talk.started)) : talk.ms);
+  const mmss = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+  function renderTalk() {
+    const t = talk;
+    if (!t) { show("grown"); return; }
+    if (t.done) { app.innerHTML = talkDoneHTML(); return; }
+    const where = TALK_WHERE.map(([id, label]) => `<button class="ck-chip ${t.where === id ? "on" : ""}" data-act="tk-where"
+        data-w="${id}" aria-pressed="${t.where === id}">${label}</button>`).join("");
+    const btns = TALK_KINDS.map(([id, label, note]) => `<button class="judge tk-btn tk-${id}" data-act="tk-add" data-k="${id}"
+        ${t.started ? "" : "disabled"}><span class="tk-n" id="tk-${id}">${t.c[id]}</span><span class="tk-l">${label}</span>
+        <small>${note}</small></button>`).join("");
+    app.innerHTML = `
+      <div class="screen talk">
+        <header class="topbar">
+          <button class="icon-btn" data-act="tk-cancel" aria-label="Stop without saving">✖</button>
+          <div class="ck-count">🗣️ Talk count</div>
+          <div class="tk-time" id="tk-time">${t.started ? mmss(talkLeft()) : S().talkMins + ":00"}</div>
+        </header>
+        ${t.started ? "" : `<section class="panel tk-intro">
+          <p>Watch him for ${S().talkMins} minutes away from the app, while he plays or eats. Don't ask him to talk more than usual.
+            Tap a button each time he says something: a word, or words together. Sounds that aren't words don't count.</p>
+          <div class="field">Where is he?<div class="ck-chips">${where}</div></div>
+          <button class="pill main" data-act="tk-go">▶️ Start ${S().talkMins} minutes</button>
+        </section>`}
+        <div class="tk-btns">${btns}</div>
+        ${t.started ? `<div class="tk-more">
+          <button class="pill" data-act="tk-undo" ${t.log.length ? "" : "disabled"}>↩️ Undo last tap</button>
+          <button class="pill" data-act="tk-end">⏹ Stop now and save</button></div>` : ""}
+      </div>`;
+  }
+
+  function talkGo() {
+    if (!talk || talk.started) return;
+    talk.started = Date.now();
+    talk.timer = setInterval(talkTick, 500);
+    talkWake(true);
+    render();
+  }
+  function talkTick() {
+    if (!talk || talk.done || screen !== "talk") return;
+    const left = talkLeft();
+    const el = document.getElementById("tk-time");
+    if (el) el.textContent = mmss(left);
+    if (left <= 0) talkFinish(true);
+  }
+  function talkAdd(k) {
+    if (!talk || !talk.started || talk.done || !(k in talk.c)) return;
+    if (talkLeft() <= 0) { talkFinish(true); return; }
+    talk.c[k]++;
+    talk.log.push(k);
+    const n = document.getElementById("tk-" + k);
+    if (n) n.textContent = talk.c[k];
+    const u = app.querySelector('[data-act="tk-undo"]');
+    if (u) u.disabled = false;
+    const b = app.querySelector(".tk-" + k);
+    if (b) { b.classList.remove("bump"); void b.offsetWidth; b.classList.add("bump"); }
+  }
+  function talkUndo() {
+    if (!talk || talk.done || !talk.log.length) return;
+    talk.c[talk.log.pop()]--;
+    render();
+  }
+  function talkFinish(timeUp) {
+    const t = talk;
+    if (!t || t.done || !t.started) return;
+    clearInterval(t.timer);
+    talkWake(false);
+    const mins = Math.min(t.ms, Date.now() - t.started) / 60000;
+    t.done = true;
+    t.timeUp = timeUp;
+    if (mins >= 1) {
+      t.rec = { d: Date.now(), mins: Math.round(mins * 10) / 10, where: t.where, own1: t.c.own1, own2: t.c.own2, copy: t.c.copy };
+      data.talks.push(t.rec);
+      if (data.talks.length > 300) data.talks.splice(0, data.talks.length - 300);
+      save();
+    }
+    if (timeUp) chime("small");
+    render();
+  }
+  function talkDoneHTML() {
+    const t = talk, own = t.c.own1 + t.c.own2, all = own + t.c.copy;
+    return `
+      <div class="screen check-done">
+        <section class="panel">
+          <h2>${t.timeUp ? "⏰ Time's up" : "🗣️ Talk count"}${t.rec ? " · saved" : ""}</h2>
+          ${t.rec ? `<ul>
+              <li><b>${own}</b> time${own === 1 ? "" : "s"} on his own (${t.c.own2} with 2 or more words together)</li>
+              <li><b>${t.c.copy}</b> time${t.c.copy === 1 ? "" : "s"} copied</li>
+              <li>${all ? `${pctOf(own, all)}% of his talking was on his own.` : "No talking was counted this time. That's useful to know too."}</li>
+            </ul>`
+            : `<p>Less than a minute was counted, so nothing was saved.</p>`}
+          <p class="note">See all his talk counts in Grown-ups → 📊 Progress.</p>
+        </section>
+        <button class="pill main" data-act="tk-back">⬅️ Back to Progress</button>
+      </div>`;
+  }
+
+  // Stacked bars, one per talk count, scaled to "per 5 minutes" so 5- and 10-minute counts compare.
+  function talkChart(max = 12) {
+    const list = data.talks.slice(-max);
+    if (!list.length) return "";
+    const W = 340, H = 130, L = 36, top = 12, bottom = H - 20;
+    const most = Math.max(...list.map((r) => per5(r, talkOwn(r) + r.copy)));
+    const cap = Math.max(10, Math.ceil(most / 10) * 10);
+    const step = (W - L - 6) / Math.max(list.length, 4), bw = Math.min(28, step - 8);
+    const y = (v) => bottom - (v / cap) * (bottom - top);
+    const grid = [0, cap / 2, cap].map((v) => `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e3e3"/>
+      <text x="${L - 4}" y="${y(v) + 4}" font-size="10" fill="#777" text-anchor="end">${v}</text>`).join("");
+    const bars = list.map((r, i) => {
+      const x = L + 4 + i * step + (step - bw) / 2;
+      let base = 0;
+      const seg = (v, fill) => {
+        if (!v) return "";
+        const h = per5(r, v), s = `<rect x="${x}" y="${y(base + h)}" width="${bw}" height="${y(base) - y(base + h)}" fill="${fill}"/>`;
+        base += h;
+        return s;
+      };
+      return seg(r.own2, "#1d6b35") + seg(r.own1, "#6cc070") + seg(r.copy, "#c9c9c9") +
+        `<text x="${x + bw / 2}" y="${H - 6}" font-size="10" fill="#555" text-anchor="middle">${esc(fmtShort(r.d))}</text>`;
+    }).join("");
+    return `<svg class="ck-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Talk counts, times on his own per 5 minutes: ${
+      list.map((r) => Math.round(per5(r, talkOwn(r)))).join(", ")}">${grid}${bars}</svg>`;
+  }
+  const TALK_KEY = `<p class="ck-key">Per 5 minutes: <span style="color:#1d6b35">■</span> on his own, 2+ words
+    <span style="color:#6cc070">■</span> on his own, 1 word <span style="color:#c9c9c9">■</span> copied</p>`;
+  function talkResultsHTML() {
+    if (!data.talks.length) return "";
+    const last = data.talks[data.talks.length - 1];
+    return `<p><b>Last count (${esc(fmtShort(last.d))}, ${esc(talkWhere(last.where))}, ${last.mins} min):</b>
+        ${talkOwn(last)} on his own (${last.own2} with 2+ words), ${last.copy} copied.</p>
+      ${TALK_KEY}${talkChart()}`;
   }
 
   function goalFoldHTML() {
@@ -4733,16 +5006,19 @@
       const posRows = Object.entries(pos).map(([p, a]) =>
         `<tr><td>${esc(posName(k, p))}</td><td>${a[0]}</td><td>${pctOf(a[1], a[0])}%</td><td>${pctOf(a[1] + a[2], a[0])}%</td></tr>`).join("");
       const hard = [...new Set(recent.flatMap((r) => r.hard))].slice(0, 15);
+      const hasPr = list.slice(-12).some((r) => r.pr && r.pr[0]);
       const rows = list.slice(-12).map((r) => `<tr><td>${esc(fmtShort(r.d))}</td><td>${r.n}</td><td>${r.own}</td><td>${r.help}</td>
-        <td>${r.miss}</td><td><b>${scorePct(r)}%</b></td></tr>`).join("");
+        <td>${r.miss}</td><td><b>${scorePct(r)}%</b></td>${hasPr ? `<td>${r.pr && r.pr[0] ? `${prRight(r)} of ${r.pr[0]}` : "–"}</td>` : ""}</tr>`).join("");
       return `
         <h2>${s.cue} ${esc(s.label)} sound</h2>
         <p><b>Latest word check (${esc(fmtLong(last.d))}):</b> ${scorePct(last)}% right. ${last.own} of ${last.n} words right on his own,
           ${last.help} right with help.${list.length > 1 ? ` First word check (${esc(fmtLong(first.d))}): ${scorePct(first)}%.` : ""}</p>
         ${goalLine(k)}
-        ${CHART_KEY}
+        ${probeLine(k)}
+        ${chartKey()}
         ${checkChart(k, 12)}
-        <table><thead><tr><th>Date</th><th>Words</th><th>Right on his own</th><th>Right with help</th><th>Not yet</th><th>Score</th></tr></thead>
+        <table><thead><tr><th>Date</th><th>Words</th><th>Right on his own</th><th>Right with help</th><th>Not yet</th><th>Score</th>
+          ${hasPr ? "<th>Never practised</th>" : ""}</tr></thead>
           <tbody>${rows}</tbody></table>
         ${posRows ? `<h3>By place in the word (last ${recent.length} word check${recent.length === 1 ? "" : "s"})</h3>
           <table><thead><tr><th>Where</th><th>Words</th><th>Right on his own</th><th>Right in total</th></tr></thead>
@@ -4786,8 +5062,21 @@
         ps.sort((a, b) => a[1] - b[1]);
         if (ps[ps.length - 1][1] - ps[0][1] >= 30) points.push(`${s} is hardest ${posPhrase(k, ps[0][0])} (${ps[0][1]}% right in the last word check). Ask whether to practise that more.`);
       }
+      const pl = probeChecks(k);
+      if (pl.length >= 2) {
+        const pf = pl[0], plast = pl[pl.length - 1], pd = pdPct(plast);
+        if (dayKey(new Date(pf.d)) !== dayKey(new Date(plast.d)) && prPct(plast) - prPct(pf) >= 20) points.push(`On ${s} words he never practises, he went from ${prPct(pf)}% to ${prPct(plast)}%. This suggests the sound is carrying over to new words.`);
+        else if (pl.length >= 3 && pd != null && pd - prPct(plast) >= 30) points.push(`${s} is much better on practised words (${pd}%) than on words he never practises (${prPct(plast)}%). Ask how to help the sound carry over to new words.`);
+      }
       const age = Math.floor((Date.now() - last.d) / 864e5);
       if (age >= 14) points.push(`The last ${s} word check was ${age} days ago. Do a new one before the meeting.`);
+    }
+    const tk = data.talks;
+    if (tk.length >= 4) {
+      const avg = (a) => a.reduce((x, r) => x + per5(r, talkOwn(r)), 0) / a.length;
+      const a = avg(tk.slice(0, 2)), b = avg(tk.slice(-2)), r1 = (v) => Math.round(v * 10) / 10;
+      if (b >= a * 1.5 && b - a >= 2) points.push(`In everyday life he talked on his own more: about ${r1(a)} times per 5 minutes in his first two talk counts, and ${r1(b)} in the last two.`);
+      else if (b <= a) points.push(`His talking on his own in everyday life hasn't gone up yet (about ${r1(a)} times per 5 minutes at first, ${r1(b)} lately). Ask his team for ideas to help him talk without hearing the word first.`);
     }
     if (tracked.length) points.push("Ask for his school scores on the same sounds, so home and school numbers can be compared.");
 
@@ -4805,6 +5094,10 @@
             (the grown-up said the word, showed their mouth, or gave a hint), or not yet.</li>
           <li><b>Score:</b> ${st.goalHelp ? "right on his own plus right with help" : "right on his own only"}, out of all words marked.</li>
           <li><b>Practice:</b> everyday practice in the app. He hears each word first, so practice scores run higher than word checks.</li>
+          ${data.checks.some((r) => r.pr && r.pr[0]) ? `<li><b>Words he never practises:</b> ${PROBE_N} words of each sound are kept out of all
+            practice in the app and only come up in word checks. If these improve too, his new sound is carrying over to new words.</li>` : ""}
+          ${data.talks.length ? `<li><b>Talk counts:</b> a family member watched him for a few minutes away from the app (play, meals)
+            and counted each time he talked: on his own (one word, or two or more words together), or copied after someone said it first.</li>` : ""}
         </ul>
 
         ${tracked.length ? tracked.map(soundSec).join("") : `<p>No word checks yet. Do a word check (Grown-ups → 📊 Progress) and this report will show his scores.</p>`}
@@ -4817,6 +5110,15 @@
           <p>Words he said to make a robot move, in the last 4 weeks. "On his own" means before the robot said the word and with
             no help. These are practice words, so they are not part of the word check scores.</p>
           ${rpTableHTML()}` : ""}
+
+        ${data.talks.length ? `<h2>Talking in everyday life</h2>
+          ${TALK_KEY}
+          ${talkChart(12)}
+          <table><thead><tr><th>Date</th><th>Where</th><th>Minutes</th><th>On his own: 1 word</th><th>On his own: 2+ words</th>
+            <th>Copied</th><th>On his own</th></tr></thead>
+          <tbody>${data.talks.slice(-12).map((r) => `<tr><td>${esc(fmtShort(r.d))}</td><td>${esc(talkWhere(r.where))}</td><td>${r.mins}</td>
+            <td>${r.own1}</td><td>${r.own2}</td><td>${r.copy}</td>
+            <td><b>${talkOwn(r) + r.copy ? pctOf(talkOwn(r), talkOwn(r) + r.copy) + "%" : "–"}</b></td></tr>`).join("")}</tbody></table>` : ""}
 
         ${points.length ? `<h2>Things to talk about with his team</h2><ul>${points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
 
@@ -5107,6 +5409,8 @@
     "gpage:progress": "Word checks, his goal from school, practice days and tricky words. Make a report for his parents here.",
     "ck-start": "Starts a short test with no practice first. He names each picture and you mark his sound. The results are saved here.",
     "report-open": "Makes a one-page report of his word checks and practice, to print or send to his parents.",
+    "tk-open": "Opens a timer and three buttons. Watch him play or eat away from the app and tap each time he talks.",
+    "pr-new": "Picks 5 different words of each sound to keep out of practice. Use it if a word doesn't work, for example he doesn't know the picture.",
     "report-back": "Goes back to the Progress page.",
     "report-print": "Opens the print screen. To get a PDF, choose Save to Files or Save as PDF there.",
     "report-share": "Saves the report as a file you can send by message or email. It opens in any web browser.",
@@ -5125,7 +5429,7 @@
     "stars-delete": "Deletes all his star clips from this iPad. This can't be undone.",
     "tries-export": "Makes one .zip file of his saved tries, to send to your computer for the voice report.",
     "tries-delete": "Deletes all his saved tries from this iPad. This can't be undone.",
-    "reset-progress": "Clears his tries, ⭐ Greats and stars. His stickers and word checks stay.",
+    "reset-progress": "Clears his tries, ⭐ Greats and stars. His stickers, word checks and talk counts stay.",
     "reset-stickers": "Empties his sticker book so he can collect them all again.",
     "reset-voices": "Deletes every word you've recorded. He'll hear the iPad voice again.",
   };
@@ -5504,6 +5808,8 @@
       case "sessionBtn": st.sessionBtn = el.checked; break;
       case "goalPct": case "goalRow": case "checkN": st[key] = Number(el.value); save(); rerenderGrown(); return;
       case "goalHelp": st.goalHelp = el.checked; save(); rerenderGrown(); return;
+      case "probe": st.probe = el.checked; save(); rerenderGrown(); return;
+      case "talkMins": st.talkMins = Number(el.value); save(); rerenderGrown(); return;
       case "goal-sound": {
         const k = el.dataset.sound;
         st.goalSounds = st.goalSounds.filter((x) => x !== k);
@@ -5648,6 +5954,23 @@
       chime("big");
     },
     "report-open": () => show("report"),
+    "pr-new": () => {
+      if (!confirm("Pick different words to keep out of practice? Word checks so far used the old words, so the 🧪 results won't compare as well.")) return;
+      data.probe = {};
+      save();
+      rerenderGrown();
+    },
+    "tk-open": () => openTalk(),
+    "tk-where": (b) => { if (talk && !talk.started) { talk.where = b.dataset.w; render(); } },
+    "tk-go": () => talkGo(),
+    "tk-add": (b) => talkAdd(b.dataset.k),
+    "tk-undo": () => talkUndo(),
+    "tk-end": () => talkFinish(false),
+    "tk-cancel": () => {
+      if (talk && talk.log.length && !talk.done && !confirm("Stop the talk count? Nothing from it will be saved.")) return;
+      show("grown");
+    },
+    "tk-back": () => show("grown"),
     "report-back": () => show("grown"),
     "report-print": () => { try { window.print(); } catch (e) { toast("Printing isn't available here. Try 📤 Send as a file."); } },
     "report-share": () => shareReport(),
@@ -5680,7 +6003,7 @@
       b.classList.add("wiggle");
     },
     "reset-progress": () => {
-      if (confirm("Reset all progress and stars? Stickers and word checks are kept.")) {
+      if (confirm("Reset all progress and stars? Stickers, word checks and talk counts are kept.")) {
         data.stats = {}; data.days = {}; data.daily = {}; data.stars = 0; data.robotTries = []; data.robotGames = [];
         save(); render(); toast("Progress reset.");
       }

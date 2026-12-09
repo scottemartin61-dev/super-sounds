@@ -50,6 +50,14 @@ He names 10 pictures for each sound you pick, and you mark each one: ✅ Right o
 Under 🎯 **Goal from his school plan**, copy his goal (for example, right 70% of the time in 2 checks in a row); the results say when it's met.
 📄 **Make the report** builds one page with his checks, practice and things to ask his school team, to print, save as a PDF or send as a file.
 
+### 🧪 Words he never practises and 🗣️ Talk count
+Two ways to see whether practice is really helping, both in Grown-ups → 📊 **Progress**:
+- **🧪 Words he never practises** (turn it on in its section): 5 words of each sound are kept out of all practice and only
+  come up in word checks. If he gets better on these too, his sound is carrying over to new words. They show as orange dots on the charts.
+- **🗣️ Talk count:** about once a week, watch him for 5 or 10 minutes away from the app (play, a meal) and tap a button each
+  time he talks: 💬 on his own (1 word), 💬💬 on his own (2+ words), or 🔁 copied after someone said it. The chart shows
+  whether he talks more on his own over time. Both go into the report.
+
 ### 🔧 Build-it
 A game for asking. Tap 🔧 **Build** on the home screen. He picks something to build (robot, rocket, train, fire truck, bathroom or cake),
 taps a part he wants, and gets it by asking for it: the grown-up taps ✅ **He asked!**. The iPad says it back ("Here's the wheel!").

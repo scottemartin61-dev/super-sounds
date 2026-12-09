@@ -1288,6 +1288,26 @@ body.r-muted-on { padding-top: 64px; }
 .ck-status { font-weight: 800; }
 .ck-status.met { color: #1d6b35; }
 .ck-goal-sounds { display: flex; flex-wrap: wrap; gap: 10px 22px; }
+.ck-probe { margin: 0; }
+.pr-list p { margin: 4px 0; }
+/* 🗣️ Talk count */
+.talk .topbar { gap: 14px; }
+.tk-time { font-size: 30px; font-weight: 900; font-variant-numeric: tabular-nums; min-width: 4ch; text-align: right; }
+.tk-intro { display: flex; flex-direction: column; gap: 12px; }
+.tk-intro .pill.main { align-self: flex-start; font-size: 22px; padding: 14px 26px; }
+.tk-btns { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.judge.tk-btn { min-height: max(110px, min(24vh, 300px)); display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 6px; padding: 12px; text-align: center; }
+.judge.tk-btn:disabled { opacity: 0.45; }
+.tk-n { font-size: 46px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.tk-l { font-size: 20px; font-weight: 800; }
+.tk-btn small { font-size: 14px; font-weight: 600; color: var(--muted); }
+.judge.tk-own1 { background: #d7f0d9; }
+.judge.tk-own2 { background: #a9dfb2; }
+.judge.tk-copy { background: #ececec; }
+.tk-btn.bump { animation: tk-bump 0.25s ease; }
+@keyframes tk-bump { 50% { transform: scale(0.96); } }
+.tk-more { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .report { max-width: 900px; }
 .rp-btns { display: flex; gap: 10px; flex-wrap: wrap; }
 @media print {
