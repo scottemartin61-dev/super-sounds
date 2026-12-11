@@ -3,6 +3,13 @@
 Every change to Super Sounds, newest first. The version number matches `VERSION` in [sw.js](sw.js),
 so you can tell which version an iPad is running.
 
+## v33 · 2026-12-11 · Smarter word picking
+- Each round now puts words he hasn't had in the last few hours first, then new words and words he often misses.
+- Words he's said well 3 times in a row come up less: about 1 in 5 places, as easy wins. A round starts with one
+  of these when there is one, so he begins with a success.
+- In a short level the same word never comes twice in a row.
+- The app now remembers, for each word, how many times in a row he got it and when he last had it (on this iPad only).
+
 ## v32 · 2026-12-11 · 🎧 A clearer recorded voice
 - His practice words, sentences, robot-panel words and the app's own lines ("What's this?", "Okay, break time.", the
   break moves) now play in a natural recorded voice instead of the iPad voice. The robot's lines ("Let's go!",

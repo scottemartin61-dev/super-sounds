@@ -102,7 +102,7 @@
     if (!THEMES[d.settings.theme]) d.settings.theme = "animals";
     d.stickers = d.stickers || {};   // theme -> [collected stickers]
     d.stars = d.stars || 0;
-    d.stats = d.stats || {};         // "R|start|rabbit" -> { t: tries, g: greats }
+    d.stats = d.stats || {};         // "R|start|rabbit" -> { t: tries, g: greats, s: greats in a row, at: last try }
     d.days = d.days || {};           // "2026-11-17" -> rounds finished
     d.sessions = Array.isArray(d.sessions) ? d.sessions : [];   // finished Practice times
     if (!Array.isArray(d.settings.sessionPicks)) d.settings.sessionPicks = [];
@@ -1176,18 +1176,40 @@
     if (!pool.length) return [];
     const held = probeHeld(sound);
     if (held) { const kept = pool.filter((it) => !held(it)); if (kept.length) pool = kept; }
-    const weighted = (list) => list.map((item) => {
+    // Which words come first: ones he hasn't had lately, new ones, and tricky ones (missed over half the time).
+    // Words he's said well 3 times in a row ("got it") fill only about 1 in 5 places, as easy wins.
+    const now = Date.now();
+    const score = (item) => {
       const st = data.stats[statKey(sound, level, item)];
-      const tricky = st && st.t >= 2 && st.g / st.t < 0.5;
-      return { item, w: Math.random() * (tricky ? 1.6 : 1) };
-    }).sort((a, b) => b.w - a.w).map((x) => x.item);
-    const out = [];
-    while (out.length < n) out.push(...(out.length ? shuffle(pool) : weighted(pool)));
+      let w = Math.random();
+      if (!st || !st.t) w += 0.3;
+      else {
+        if (st.t >= 2 && st.g / st.t < 0.5) w += 0.5;
+        const ago = st.at ? now - st.at : Infinity;
+        if (ago < 3 * 3600e3) w -= 1;          // had it in the last 3 hours
+        else if (ago < 24 * 3600e3) w -= 0.4;  // had it today
+      }
+      return w;
+    };
+    const weighted = (list) => list.map((item) => ({ item, w: score(item) })).sort((a, b) => b.w - a.w).map((x) => x.item);
+    const gotIt = (item) => { const st = data.stats[statKey(sound, level, item)]; return !!st && (st.s || 0) >= 3; };
+    const easy = weighted(pool.filter(gotIt)), rest = weighted(pool.filter((it) => !gotIt(it)));
+    const nEasy = Math.min(easy.length, Math.max(n - rest.length, Math.round(n / 5)));
+    const first = shuffle([...rest.slice(0, n - nEasy), ...easy.slice(0, nEasy)]);
+    // Start with an easy win when there is one.
+    const e0 = first.findIndex(gotIt);
+    if (e0 > 0) first.unshift(...first.splice(e0, 1));
+    const out = first.slice();
+    while (out.length < n) {   // a short level: go round again, never the same word twice in a row
+      const more = shuffle(pool.slice());
+      if (more.length > 1 && more[0] === out[out.length - 1]) more.push(more.shift());
+      out.push(...more);
+    }
     out.length = n;
     // Mix in about a third of his own words (not into the just-the-sound level).
     const mine = held ? myItemsFor(sound).filter((it) => !held(it)) : myItemsFor(sound);
     if (S().mixMine && level !== MY_LEVEL && level !== "syllables" && mine.length) {
-      const picks = weighted(mine).slice(0, Math.min(mine.length, Math.max(1, Math.round(n / 3))));
+      const picks = weighted(mine).slice(0, Math.min(mine.length, Math.max(1, Math.round(n / 3))));   // tricky + not-recent first
       shuffle([...Array(n).keys()]).slice(0, picks.length).forEach((pos, i) => { out[pos] = picks[i]; });
     }
     preloadFiles(out.map((it) => it.w));
@@ -1388,6 +1410,8 @@
     const st = (data.stats[k] = data.stats[k] || { t: 0, g: 0 });
     st.t++;
     if (great) st.g++;
+    st.s = great ? (st.s || 0) + 1 : 0;
+    st.at = Date.now();
     if (round.session && session) {
       session.tries++;
       if (great) session.greats++;
