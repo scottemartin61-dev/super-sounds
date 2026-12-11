@@ -3,6 +3,15 @@
 Every change to Super Sounds, newest first. The version number matches `VERSION` in [sw.js](sw.js),
 so you can tell which version an iPad is running.
 
+## v34 · 2026-12-11 · Coaching tips on the grown-up's call screen
+- On a video call, the how-to tip for his sound now sits at the top middle of his video on the grown-up's screen.
+  After a miss it turns yellow and says "Help him:".
+- During a call, his iPad no longer shows the how-to card after a miss; the grown-up on the call coaches him instead.
+  The slow model and "the sound on its own" still play on his iPad as before.
+- New **🙈 Hide me** button at the bottom left of the video on the grown-up's screen hides their own small picture, so
+  they see only him. Tap **👤 Show me** to bring it back. Their camera still sends to his iPad, and the choice is
+  remembered next time.
+
 ## v33 · 2026-12-11 · Smarter word picking
 - Each round now puts words he hasn't had in the last few hours first, then new words and words he often misses.
 - Words he's said well 3 times in a row come up less: about 1 in 5 places, as easy wins. A round starts with one

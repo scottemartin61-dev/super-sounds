@@ -3927,6 +3927,8 @@
     el.innerHTML = `<video id="call-remote" playsinline autoplay></video>
       <video id="call-self" playsinline autoplay muted></video>
       <span class="call-name" id="call-name"></span>
+      <div class="call-tip hidden" id="call-tip" aria-live="polite"></div>
+      <button class="call-hide-me hidden" id="call-hide-me"></button>
       <span class="call-wait" id="call-wait">📹 Connecting…</span>
       <button class="call-sound hidden" id="call-sound">🔈 Tap to turn on sound</button>
       <button class="call-end" id="call-end" aria-label="End the call">📞 End</button>`;
@@ -3935,6 +3937,14 @@
       const rv = document.getElementById("call-remote");
       if (e.target.id === "call-end") { e.stopPropagation(); if (confirm("End the video call?")) (REMOTE_MODE ? remoteLeave() : endCall()); return; }
       if (e.target.id === "call-sound") { e.stopPropagation(); rv.play().then(() => e.target.classList.add("hidden")).catch(() => {}); return; }
+      if (e.target.id === "call-hide-me") {
+        e.stopPropagation();
+        remote.hideMe = !remote.hideMe;
+        try { localStorage.setItem(HIDE_ME_KEY, remote.hideMe ? "1" : ""); } catch (err) {}
+        updateCallInset();
+        return;
+      }
+      if (e.target.closest("#call-tip")) return;
       call.big = !call.big;
       el.classList.toggle("big", call.big);
       if (rv.paused && rv.srcObject) rv.play().catch(() => {});
@@ -3958,14 +3968,36 @@
     if (sv.srcObject !== ls) sv.srcObject = ls || null;
     document.getElementById("call-name").textContent = REMOTE_MODE ? "" : call.name;
     document.getElementById("call-wait").classList.toggle("hidden", !!rs);
+    // The grown-up on the call can hide their own small picture, so they see only him.
+    const hm = document.getElementById("call-hide-me");
+    hm.classList.toggle("hidden", !REMOTE_MODE || !ls);
+    hm.textContent = remote.hideMe ? "👤 Show me" : "🙈 Hide me";
+    hm.setAttribute("aria-label", remote.hideMe ? "Show my own video" : "Hide my own video");
+    el.classList.toggle("self-off", REMOTE_MODE && !!remote.hideMe);
+  }
+
+  // The how-to tip for his sound sits at the top middle of his video on the grown-up's screen.
+  // After a miss it turns yellow, so they can coach him; his iPad doesn't show it during a call.
+  function updateCallTip() {
+    const el = document.getElementById("call-tip");
+    if (!el) return;
+    const s = remote.s;
+    const k = !s || s.paused ? null : s.screen === "play" && s.play ? s.play.sound : s.screen === "warm" && s.warm ? s.warm.sound
+      : s.screen === "robot" && s.robot && s.robot.sel ? s.robot.k : null;
+    if (!k || !SOUNDS[k] || !remote.inCall) { el.classList.add("hidden"); return; }
+    const c = coachOf(k);
+    const miss = s.screen === "play" && s.play.coach > 0;
+    el.innerHTML = `${miss ? "<b>Help him:</b> " : ""}${c.pic} <b>${esc(SOUNDS[k].label)}:</b> ${esc(c.how || "")}${c.hint ? ` · ${esc(c.hint)}` : ""}`;
+    el.classList.toggle("miss", miss);
+    el.classList.remove("hidden");
   }
 
   // =================================================================
   //  📹 The grown-up's screen (opened from the call link)
   // =================================================================
+  const NAME_KEY = "superSounds.callName", HIDE_ME_KEY = "superSounds.callHideMe";
   const remote = { peer: null, conn: null, media: null, local: null, remote: null, s: null, inCall: false,
-    picks: [], alert: null, alertT: 0 };
-  const NAME_KEY = "superSounds.callName";
+    picks: [], alert: null, alertT: 0, hideMe: (() => { try { return !!localStorage.getItem(HIDE_ME_KEY); } catch (e) { return false; } })() };
 
   function startRemote() {
     document.body.classList.add("remote");
@@ -4108,16 +4140,15 @@
   const rAct = (act, extra) => rSend(Object.assign({ t: "act", act }, extra || {}));
 
   function remoteWordHTML(sound, item) {
-    const c = coachOf(sound);
     return `<div class="r-word" style="${soundVars(sound)}">
         ${item.pair ? `<div class="pair">${esc(item.pp || "")} ${esc(item.pair)} ➜</div>` : ""}
         <span class="r-pic" aria-hidden="true">${item.pic || ""}</span>
         <span class="word">${highlightItem(sound, { w: item.w, hl: item.hl })}</span>
-      </div>
-      <p class="r-tip">${c.pic} <b>${esc(SOUNDS[sound].label)}:</b> ${esc(c.how || "")}${c.hint ? ` · ${esc(c.hint)}` : ""}</p>`;
+      </div>`;
   }
 
   function renderRemote() {
+    updateCallTip();
     const s = remote.s;
     const name = localStorage.getItem(NAME_KEY) || "";
     let body;

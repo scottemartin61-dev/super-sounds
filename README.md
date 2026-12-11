@@ -132,8 +132,10 @@ opened first: it waits for his iPad and connects by itself, and reconnects by it
 Optionally, **📞 Let them ring this iPad** (off unless you turn it on): while the app is open, the link makes his iPad ring
 with a big ✅ Answer button, and the camera stays off until someone answers.
 On his iPad the grown-up appears in a small window in the corner; tap it to make it bigger (with his own picture, and an End button).
-The grown-up's screen shows him on video, the word he's on with the sound he is practising highlighted and a coaching tip, and the
-⭐ Great / 🔁 Again / Skip buttons. They can also start a round, Practice time or Build-it, pause, and turn on Quiet mode.
+The grown-up's screen shows him on video, the word he's on with the sound he is practising highlighted, and the
+⭐ Great / 🔁 Again / Skip buttons. The coaching tip for his sound sits at the top middle of his video, and turns yellow
+("Help him:") after a miss; during a call his iPad doesn't show the how-to card, so the grown-up does the coaching.
+**🙈 Hide me** (bottom left of the video) hides their own small picture so they see only him; it's remembered next time. They can also start a round, Practice time or Build-it, pause, and turn on Quiet mode.
 They get an alert when he taps ✋ Break or 👋 All done.
 Tapping a sound starts a round straight away; ⏱️ Practice time asks for 1 or 2 sounds first.
 **📞 Leave**, **🎙️ Mute** and **📝 Notes** are three big buttons always at the bottom of their screen, and a red bar shows

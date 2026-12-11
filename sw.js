@@ -1,6 +1,6 @@
 // Offline support: serve the saved copy instantly, refresh it in the background.
 // Bump VERSION when you change files so iPads pick up the update.
-const VERSION = "super-sounds-v33";
+const VERSION = "super-sounds-v34";
 // Voice files (voices/w, s, r) live in their own cache, so they aren't downloaded again with every update.
 // Bump VOICE_CACHE only if existing voice files are remade with the same names.
 const VOICE_CACHE = "super-sounds-voices-1";
