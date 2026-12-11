@@ -1,5 +1,8 @@
 # Sound credits
 
+The spoken word, sentence and robot voice files in [voices/](voices/) were made with ElevenLabs text-to-speech
+(premade voices), under the app owner's ElevenLabs plan.
+
 All recorded sound effects in [sounds/](sounds/) come from **BigSoundBank.com**, recorded by Joseph Sardin,
 and are released as **CC0 (public domain)**, so they're free to use and share, and no credit is required. Thank you!
 

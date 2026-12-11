@@ -41,6 +41,7 @@
     voiceMeter: true,
     voiceLevel: "medium",
     useMyVoice: true,   // play a grown-up's recording instead of the iPad voice when there is one
+    recVoice: true,     // 🎧 play the app's recorded voice files (voices/) for words, app lines and the robot
     mixMine: true,      // mix "My words" into normal rounds
     handsFree: true,    // start listening by itself after the word is said (on by default)
     realSounds: true,   // recorded animal / vehicle / flush sounds
@@ -273,6 +274,7 @@
   }
 
   function say(text, onEnd, rate, pitch) {
+    if (voices.src) { try { voices.src.onended = null; voices.src.stop(); } catch (e) {} voices.src = null; }
     if (!canSpeak) { onEnd && onEnd(); return; }
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
@@ -484,6 +486,43 @@
     .replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
   const hasVoice = (text) => voices.keys.has(voiceKey(text));
 
+  // ---------- 🎧 Recorded voice: one file per word, app line and robot line (voices/index.json) ----------
+  // A text plays its file when there is one; anything else (his own words, new lines) uses the iPad voice.
+  // w = words and app lines, s = the same words said slowly (for help), r = the robot's lines.
+  // Each file is kept for offline use the first time it plays.
+  const vfiles = { w: {}, s: {}, r: {}, ready: false };
+  fetch("voices/index.json").then((r) => (r.ok ? r.json() : null)).then((j) => {
+    if (j && j.w) Object.assign(vfiles, { w: j.w, s: j.s || {}, r: j.r || {}, ready: true });
+  }).catch(() => {});
+  const recOn = () => S().recVoice !== false && vfiles.ready;
+  const fileFor = (text, kind) => (recOn() && text ? vfiles[kind][voiceKey(text)] || null : null);
+  const timeout = (p, ms) => Promise.race([p, new Promise((resolve) => setTimeout(() => resolve(null), ms))]);
+  async function loadFile(path) {
+    const key = "f:" + path;
+    if (voices.buffers.has(key)) return voices.buffers.get(key);
+    const ctx = audioCtx();
+    if (!ctx) return null;
+    const res = await fetch("voices/" + path);
+    if (!res.ok) return null;
+    const buf = tidyClip(ctx, await decodeAudio(ctx, await res.arrayBuffer()));
+    voices.buffers.set(key, buf);
+    if (voices.buffers.size > 300) voices.buffers.delete(voices.buffers.keys().next().value);
+    return buf;
+  }
+  // Fetch the next words early so they play straight away.
+  function preloadFiles(texts) {
+    if (!recOn()) return;
+    texts.slice(0, 24).forEach((t) => { const f = fileFor(t, "w"); if (f) loadFile(f).catch(() => {}); });
+  }
+  // Play one file, or fall back (the iPad voice) if it can't load within 2.5 s.
+  function playFileOr(path, onEnd, fallback) {
+    stopSpeaking();
+    const token = voices.token;
+    timeout(loadFile(path), 2500)
+      .then((buf) => { if (token !== voices.token) return; buf ? playVoiceBuffer(buf, onEnd) : fallback(); })
+      .catch(() => { if (token === voices.token) fallback(); });
+  }
+
   idbKeys("audio").then((keys) => {
     keys.forEach((k) => voices.keys.add(k));
     refreshVoiceBox();
@@ -505,13 +544,17 @@
     while (s < ch.length && Math.abs(ch[s]) < th) s++;
     let e = ch.length - 1;
     while (e > s && Math.abs(ch[e]) < th) e--;
-    s = Math.max(0, s - Math.floor(buf.sampleRate * 0.12));
+    // Always start with 0.12 s of quiet (added if the clip has none), so an iPad or Bluetooth speaker that's
+    // waking up doesn't cut off the first sound of the word.
+    const pre = Math.floor(buf.sampleRate * 0.12);
+    const lead = Math.max(0, pre - s);
+    s = Math.max(0, s - pre);
     e = Math.min(ch.length, e + Math.floor(buf.sampleRate * 0.3));
     const len = Math.max(1, e - s);
     const gain = Math.min(6, 0.85 / peak);
-    const out = ctx.createBuffer(1, len, buf.sampleRate);
+    const out = ctx.createBuffer(1, len + lead, buf.sampleRate);
     const o = out.getChannelData(0);
-    for (let i = 0; i < len; i++) o[i] = ch[s + i] * gain;
+    for (let i = 0; i < len; i++) o[lead + i] = ch[s + i] * gain;
     return out;
   }
 
@@ -541,8 +584,14 @@
   // recording for any part that has one and the iPad voice for the rest.
   // rate (optional) slows the iPad voice down; grown-up recordings play as recorded.
   function speak(parts, onEnd, rate) {
-    const useRec = S().useMyVoice && parts.some((p) => hasVoice(p.text));
-    if (!useRec) {
+    // Slow (help) or the "Slow" talking speed: the slow file when there is one.
+    const slow = !!rate || S().rate <= 0.6;
+    const src = (p) => {
+      if (S().useMyVoice && hasVoice(p.text)) return { rec: voiceKey(p.text) };
+      const f = (slow && fileFor(p.text, "s")) || fileFor(p.text, "w");
+      return f ? { file: f } : null;
+    };
+    if (!parts.some(src)) {
       say(parts.map((p) => p.say || p.text).join(" ... "), onEnd, rate);
       return;
     }
@@ -554,8 +603,9 @@
       const p = parts[i];
       const done = () => setTimeout(() => next(i + 1), i < parts.length - 1 ? 500 : 0);
       const tts = () => { if (token === voices.token) say(p.say || p.text, done, rate); };
-      if (!hasVoice(p.text)) { tts(); return; }
-      loadVoice(voiceKey(p.text))
+      const s = src(p);
+      if (!s) { tts(); return; }
+      timeout(s.rec ? loadVoice(s.rec) : loadFile(s.file), 2500)
         .then((buf) => { if (token !== voices.token) return; buf ? playVoiceBuffer(buf, done) : tts(); })
         .catch(tts);
     };
@@ -1140,6 +1190,7 @@
       const picks = weighted(mine).slice(0, Math.min(mine.length, Math.max(1, Math.round(n / 3))));
       shuffle([...Array(n).keys()]).slice(0, picks.length).forEach((pos, i) => { out[pos] = picks[i]; });
     }
+    preloadFiles(out.map((it) => it.w));
     return out;
   }
 
@@ -1505,7 +1556,11 @@
     botBubbleT = setTimeout(() => el.classList.remove("show"), 2400);
   }
   // The robot's voice: the iPad voice, higher and a little quicker.
-  const botVoice = (text, onEnd) => say(text, onEnd, Math.min(1, S().rate + 0.1), 1.6);
+  const botTTS = (text, onEnd) => say(text, onEnd, Math.min(1, S().rate + 0.1), 1.6);
+  const botVoice = (text, onEnd) => {
+    const f = fileFor(text, "r");
+    if (f) playFileOr(f, onEnd, () => botTTS(text, onEnd)); else botTTS(text, onEnd);
+  };
   function botSay(text, onEnd) { botBubble(text); botVoice(text, onEnd); }
 
   // Generated robot sounds (no files). Off with sound effects or Quiet mode.
@@ -2214,8 +2269,8 @@
       showPauseCover();
     } else return;
     // Let him know he was heard.
-    if (kind === "break") say("Okay, break time.");
-    else if (kind === "done") say("Okay! All done.");
+    if (kind === "break") speak([{ text: "Okay, break time." }]);
+    else if (kind === "done") speak([{ text: "Okay! All done." }]);
     if (kind !== "pause") callSend({ t: "alert", kind });
     sendState();
   }
@@ -2389,7 +2444,7 @@
     reward = giveSticker();
     save();
     show("brk");
-    say("Break time! Open your present.");
+    speak([{ text: "Break time! Open your present." }]);
   }
 
   function moveHTML() {
@@ -2432,14 +2487,14 @@
       k.moveAt = t;
       const el = document.getElementById("move");
       if (el) { el.innerHTML = moveHTML(); el.classList.remove("hidden"); }
-      say(k.order[k.move % k.order.length][1]);
+      speak([{ text: k.order[k.move % k.order.length][1] }]);
     }
     // Ready once the time is up and he's had at least one move to do (the timer starts before he opens the present).
     if (!k.ready && t >= blockMs(block()) && k.move >= 0 && t - k.moveAt >= 10000) {
       k.ready = true;
       app.querySelector(".go").classList.remove("hidden");
       app.querySelector('.judge.skip[data-act="brk-go"]').classList.add("hidden");
-      say("Ready? Let's go!");
+      speak([{ text: "Ready? Let's go!" }]);
     }
   }
 
@@ -2475,7 +2530,7 @@
 
   function openBuildPick() {
     show("bpick");
-    say("What shall we build?");
+    speak([{ text: "What shall we build?" }]);
   }
 
   function renderBuildPick() {
@@ -5424,7 +5479,7 @@
       : "Stops waiting and turns the camera off. The same link works next time.",
     "call-new": "Makes a new call link. The old one stops working, so send the new one to anyone who should join.",
     "mw-add": "Adds this word to his practice, for the sound you picked.",
-    "test-voice": "Says a word in the iPad voice at the talking speed you picked.",
+    "test-voice": "Says a few words in the voice he'll hear: the recorded voice when it's on, otherwise the iPad voice.",
     "stars-export": "Saves all his star clips to the Files app, so you can keep or share them.",
     "stars-delete": "Deletes all his star clips from this iPad. This can't be undone.",
     "tries-export": "Makes one .zip file of his saved tries, to send to your computer for the voice report.",
@@ -5694,6 +5749,11 @@
           <div class="field">Talking speed
             ${radioGroup("rate", [[0.6, "Slow"], [0.75, "Medium"], [0.95, "Normal"]], st.rate)}
           </div>
+          <label class="toggle"><input type="checkbox" data-set="recVoice" ${st.recVoice ? "checked" : ""}>
+            <span>Use the recorded voice for his words and the robot (clearer than the iPad voice)</span></label>
+          <p class="note">The recorded voice needs the internet the first time each word plays, then works offline.
+            His own words and a few other lines still use the iPad voice. The talking speed changes only the iPad voice,
+            except Slow, which also picks the slow recordings.</p>
           <button class="pill" data-act="test-voice" style="align-self:flex-start">🔊 Test the voice</button>
           <label class="toggle"><input type="checkbox" data-set="autoSay" ${st.autoSay ? "checked" : ""}>
             <span>Say each word out loud when it appears</span></label>
@@ -5789,7 +5849,7 @@
       case "theme": st.theme = el.value; break;
       case "perRound": st.perRound = Number(el.value); break;
       case "rate": st.rate = Number(el.value); break;
-      case "autoSay": case "mic": case "sfx": case "voiceMeter": case "useMyVoice": case "mixMine": case "handsFree": case "realSounds":
+      case "autoSay": case "mic": case "sfx": case "voiceMeter": case "useMyVoice": case "recVoice": case "mixMine": case "handsFree": case "realSounds":
       case "kidStop": case "autoHear": case "buildBtn": case "saveTries": case "starClips": case "robot": case "robotPop": case "smash":
       case "rpBtn": case "rpPhrases": case "rpRest":
         st[key] = el.checked; break;
@@ -5994,7 +6054,7 @@
     "sm-listen": () => smListen(),
     open: openGift,
     "again-round": () => startRound(round.sound),
-    "test-voice": () => say("Hi! Let's practise. Boat. Lion. Fish."),
+    "test-voice": () => speak([{ text: "Hi! Let's practise." }, { text: "boat" }, { text: "lion" }, { text: "fish" }]),
     "sfx-test": (b) => playSfx(b.dataset.k, true),
     "sticker-sound": (b) => {
       playSfx(stickerSfx(b.dataset.e));

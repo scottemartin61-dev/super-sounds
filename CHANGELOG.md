@@ -3,6 +3,20 @@
 Every change to Super Sounds, newest first. The version number matches `VERSION` in [sw.js](sw.js),
 so you can tell which version an iPad is running.
 
+## v32 · 2026-12-11 · 🎧 A clearer recorded voice
+- His practice words, sentences, robot-panel words and the app's own lines ("What's this?", "Okay, break time.", the
+  break moves) now play in a natural recorded voice instead of the iPad voice. The robot's lines ("Let's go!",
+  "Ten out of ten!", "3 more!") have their own robot voice.
+- When a grown-up taps 🔁 Again, he hears the word said slowly in the same voice (not the iPad voice).
+- A grown-up's own recording of a word still comes first. His own words (⭐ My words) and anything without a recording
+  still use the iPad voice.
+- Each word downloads the first time it plays, then works offline. Updates to the app don't download them again.
+- Turn it off in Grown-ups → ⚙️ More settings → 🎮 Words & listening → "Use the recorded voice for his words and the
+  robot". The Talking speed setting changes the iPad voice; "Slow" also picks the slow recordings.
+- 🔊 Test the voice plays the voice he'll actually hear.
+- Every voice clip (recorded files and grown-up recordings) now starts with a moment of quiet, so an iPad or
+  Bluetooth speaker that's just waking up doesn't cut off the first sound of the word.
+
 ## v31 · 2026-12-09 · 🧪 Words he never practises and 🗣️ Talk count
 - Two new ways to see whether practice is really helping, in Grown-ups → 📊 Progress.
 - **🧪 Words he never practises:** turn on "Keep 5 words of each sound for word checks only". Those words are taken out of

@@ -109,6 +109,14 @@ Add them inside the Home Screen app: Safari and the Home Screen app keep separat
 Pick a sound and level, then tap 🎙️ **Record** next to each word and say it (tap ⏹ to stop).
 After that, he hears your voice for that word instead of the iPad voice. Silence before and after is trimmed, and the volume is evened out.
 Words you haven't recorded still use the iPad voice. Recordings are saved on the iPad only.
+
+### 🎧 Recorded voice
+Every built-in word, sentence and robot-panel word, plus the app's own short lines, has a recorded voice file in
+[voices/](voices/) (made once with ElevenLabs text-to-speech; words in a natural voice, the robot's lines in a robot voice,
+and a slow copy of each word for 🔁 Again). The app plays the file when there is one, a grown-up's recording first if
+there is one, and the iPad voice for anything else, such as ⭐ My words. Files are cached the first time they play.
+Turn it off in Grown-ups → ⚙️ More settings → 🎮 Words & listening. To add files for new words, the voice files are
+remade from the word lists by a small script kept off GitHub; only new words are made.
 Deleting the app from the Home Screen erases them, along with My words photos.
 
 ### Sound effects

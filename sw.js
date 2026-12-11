@@ -1,6 +1,9 @@
 // Offline support: serve the saved copy instantly, refresh it in the background.
 // Bump VERSION when you change files so iPads pick up the update.
-const VERSION = "super-sounds-v31";
+const VERSION = "super-sounds-v32";
+// Voice files (voices/w, s, r) live in their own cache, so they aren't downloaded again with every update.
+// Bump VOICE_CACHE only if existing voice files are remade with the same names.
+const VOICE_CACHE = "super-sounds-voices-1";
 const ASSETS = [
   "./",
   "./index.html",
@@ -33,6 +36,7 @@ const ASSETS = [
   "./sounds/ship.mp3",
   "./sounds/plane.mp3",
   "./sounds/helicopter.mp3",
+  "./voices/index.json",
 ];
 
 self.addEventListener("install", (e) => {
@@ -44,7 +48,7 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== VOICE_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -52,6 +56,17 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
+  // A voice file never changes: use the saved copy, or fetch and save it once.
+  if (/\/voices\/[wsr]\/[^/]+\.mp3$/.test(new URL(req.url).pathname)) {
+    e.respondWith(caches.open(VOICE_CACHE).then(async (cache) => {
+      const hit = await cache.match(req, { ignoreSearch: true });
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res && res.ok) cache.put(req, res.clone());
+      return res;
+    }));
+    return;
+  }
   e.respondWith(
     caches.open(VERSION).then(async (cache) => {
       const cached = await cache.match(req, { ignoreSearch: true });
